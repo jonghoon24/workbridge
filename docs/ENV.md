@@ -27,6 +27,10 @@ Production 환경에 따로 넣는다. 프리뷰와 프로덕션은 서로 다�
 | `PREVIEW_SUPABASE_URL`, `PROD_SUPABASE_URL`, `PREVIEW_SUPABASE_SECRET_KEY`, `PROD_SUPABASE_SECRET_KEY` | `attachments-migrate.yml` | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` |
 | `PROD_INTERNAL_JOB_TOKEN` | `jobs.yml` | 프로덕션의 `INTERNAL_JOB_TOKEN` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | `claude.yml`, `claude-code-review.yml` | 없음. Claude Code 액션의 인증 토큰이다 |
+| `OPENAI_API_KEY` | `codex.yml` | 없음. Codex 액션이 쓰는 OpenAI API 키다 |
+| `CODEX_BOT_PRIVATE_KEY` | `codex.yml` | 없음. 아래 "Codex 봇" 앱의 비공개 키다 |
+
+`codex.yml`은 시크릿이 아닌 리포지토리 변수 `CODEX_BOT_CLIENT_ID`(앱의 Client ID)도 읽는다.
 
 ## E2E
 
@@ -80,3 +84,17 @@ Production 환경에 따로 넣는다. 프리뷰와 프로덕션은 서로 다�
 1. [토스페이먼츠 개발자센터](https://developers.tosspayments.com/)에서 테스트 키를 발급받는다.
 2. 클라이언트 키(`test_ck_`로 시작)는 클라이언트의 `NEXT_PUBLIC_TOSS_CLIENT_KEY`에, 시크릿 키(`test_sk_`로 시작)는 서버의
    `TOSS_SECRET_KEY`에 넣는다.
+
+### Codex 봇 (GitHub 앱)
+
+`codex.yml`이 커밋·푸시하고 드래프트 PR과 이슈 코멘트를 남길 때 쓰는 GitHub 앱이다. `GITHUB_TOKEN`으로 연 PR에서는 CI가
+돌지 않아서 앱 토큰을 쓴다. 한 번 만든다.
+
+1. GitHub의 Settings > Developer settings > GitHub Apps에서 새 앱을 만든다. Webhook은 끈다.
+2. Repository permissions는 Contents, Issues, Pull requests를 Read and write로 둔다(Metadata는 읽기로 자동 포함).
+   Workflows 권한은 주지 않는다. 그래서 워크플로 파일을 바꾼 변경은 푸시가 거부된다.
+3. 앱을 이 리포지토리에만 설치한다.
+4. 앱 화면의 Client ID를 리포지토리 변수 `CODEX_BOT_CLIENT_ID`에, 새로 만든 비공개 키(.pem) 내용을 시크릿
+   `CODEX_BOT_PRIVATE_KEY`에 넣는다.
+
+커밋 작성자는 앱의 봇 계정(`<앱 이름>[bot]`)이고 이메일은 GitHub의 noreply 주소다.
