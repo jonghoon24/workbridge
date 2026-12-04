@@ -1,0 +1,249 @@
+# 이슈에 `/codex` 명령 코멘트를 달면 Codex가 이슈를 고치고 **드래프트** PR을 연다. 지시는 .github/codex/prompts/issue.md에 있다.
+#   - `@codex`가 아니라 `/codex`를 쓴다. `@codex` 멘션에는 ChatGPT Codex Connector 앱이 반응한다(docs/HARNESS.md 6절).
+#   - 잡을 둘로 나눈다. codex 잡은 읽기 권한만으로 Codex를 돌리고 변경을 패치로 남긴다. pr 잡은 OpenAI 키 없이
+#     새 러너에서 패치를 커밋·푸시하고 PR을 연다. Codex는 쓰기 토큰에 닿지 않는다.
+#   - 쓰기는 GitHub 앱 토큰으로 한다. GITHUB_TOKEN으로 연 PR에서는 ci.yml이 돌지 않는다.
+#   - 사람이 diff를 보고 Ready for review로 바꾼다. 머지 판단도 사람이 한다.
+name: codex
+on:
+  issue_comment:
+    types: [created]
+
+jobs:
+  codex:
+    # PR이 아닌 이슈에서, 첫 단어가 `/codex`인 코멘트만 받는다(`/codexfoo`는 받지 않는다). author_association은 외부인의
+    # 코멘트로 러너가 뜨지 않게 거르는 1차 필터다. MEMBER와 COLLABORATOR에도 읽기 권한만 가진 사람이 있으므로,
+    # 쓰기 권한은 codex-action이 실행 전에 다시 검사한다.
+    if: |
+      !github.event.issue.pull_request &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
+      (github.event.comment.body == '/codex' || startsWith(github.event.comment.body, '/codex ') ||
+       startsWith(github.event.comment.body, fromJSON('"/codex\n"')) || startsWith(github.event.comment.body, fromJSON('"/codex\r\n"')))
+    # 같은 이슈에서 다시 부르면 앞 실행이 끝난 뒤에 돈다.
+    concurrency: codex-issue-${{ github.event.issue.number }}
+    runs-on: ubuntu-latest
+    # 의존성 설치(약 1분)를 포함한 한도. 넘기면 변경이 패치로 남지 않으므로 큰 이슈도 끝까지 가게 둔다.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      result: ${{ steps.codex.outputs.final-message }}
+      has_patch: ${{ steps.patch.outputs.has_patch }}
+    # Codex가 서버 테스트를 직접 돌릴 수 있게 ci.yml 서버 잡과 같은 Postgres를 띄운다. 회귀 테스트가 고치기 전 코드에서
+    # 실패하는지 확인하려면 실제 DB가 있어야 한다(AGENTS.md "테스트"). 컨테이너는 잡과 함께 사라진다.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: workbridge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # 셋 다 위 서비스 컨테이너를 가리킨다. 이유는 claude.yml의 같은 자리에 있다.
+      # OPENAI_API_KEY는 여기 두지 않는다. 잡 env는 테스트와 npm 스크립트도 읽는다.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/workbridge_test
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/workbridge_test
+      TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/workbridge_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          # 토큰을 .git/config에 남기지 않는다. Codex는 작업 트리를 모두 읽을 수 있다.
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            workbridge-server/package-lock.json
+            workbridge-client/package-lock.json
+
+      - name: 서버 의존성 설치 (postinstall이 Prisma 클라이언트를 생성한다)
+        working-directory: workbridge-server
+        run: npm ci
+
+      - name: 테스트 DB에 마이그레이션 적용
+        working-directory: workbridge-server
+        run: npx prisma migrate deploy
+
+      - name: 클라이언트 의존성 설치
+        working-directory: workbridge-client
+        run: npm ci
+
+      # 이슈와 코멘트는 run 스크립트에 ${{ }}로 넣지 않고 env로 넘긴다. 따옴표나 $( )가 셸 코드로 실행되지 않게 한다.
+      # 본문의 HTML 주석(<!-- -->)은 화면에 보이지 않는 채 Codex에게만 지시를 숨길 수 있어서 지운다.
+      - name: 프롬프트 만들기
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          body=$(perl -0pe 's/<!--.*?-->//gs' <<< "$ISSUE_BODY")
+          {
+            cat .github/codex/prompts/issue.md
+            printf '\n<issue number="%s">\n제목: %s\n\n%s\n</issue>\n\n<request>\n%s\n</request>\n' \
+              "$ISSUE_NUMBER" "$ISSUE_TITLE" "$body" "$COMMENT_BODY"
+          } > "$RUNNER_TEMP/prompt.md"
+
+      # 기본 프로필 :workspace는 커맨드의 네트워크를 막아 위 Postgres(localhost:5432)에도 닿지 못한다.
+      # 그래서 :workspace에 네트워크만 연 프로필을 쓴다. 네트워크 프록시를 켜지 않으므로 목적지 제한은 없다.
+      # 이 잡의 토큰은 읽기 전용이고 러너는 잡이 끝나면 사라진다. 설정은 Codex가 쓸 수 없는 체크아웃 밖에 둔다.
+      - name: Codex 권한 프로필 쓰기
+        run: |
+          mkdir -p "$RUNNER_TEMP/codex-home"
+          cat > "$RUNNER_TEMP/codex-home/config.toml" <<'EOF'
+          [permissions.ci]
+          extends = ":workspace"
+
+          [permissions.ci.network]
+          enabled = true
+          EOF
+
+      # 실행 전에 코멘트 작성자의 쓰기 권한을 검사하고, sudo를 빼앗은 채 Codex를 돌린다(safety-strategy 기본값 drop-sudo).
+      # drop-sudo는 Docker 소켓 접근도 막아서 잡 끝의 서비스 컨테이너 정리에서 경고가 나지만 결과에는 영향이 없다.
+      # 액션은 내부에서 Node 24를 PATH 앞에 둔다. Codex가 돌리는 커맨드는 Node 24로 돈다(ci.yml은 22).
+      # Codex는 AGENTS.md를 읽는다. .codex/(권한 프로필, 훅)는 신뢰한 프로젝트에서만 로드되어 여기서는 빠진다.
+      - name: Codex 실행
+        id: codex
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          # 권한 프로필은 베타라서 동작을 확인한 버전에 고정한다(docs/HARNESS.md 3절).
+          codex-version: 0.170.0
+          prompt-file: ${{ runner.temp }}/prompt.md
+          codex-home: ${{ runner.temp }}/codex-home
+          permission-profile: ci
+          model: gpt-6.2-sol
+          # 마지막 메시지를 JSON으로 받는다. title은 커밋·PR 제목, summary는 이슈 코멘트에 쓴다.
+          output-schema: |
+            {
+              "type": "object",
+              "properties": {
+                "title": { "type": "string" },
+                "summary": { "type": "string" }
+              },
+              "required": ["title", "summary"],
+              "additionalProperties": false
+            }
+
+      # Codex 뒤에는 리포지토리 코드를 실행하지 않고 변경을 패치로 옮기기만 한다.
+      # 새 파일까지 담는다(git add -N). .gitignore에 있는 .pr-body.md는 패치에 들어가지 않으므로 따로 담는다.
+      # 아티팩트 파일 이름은 점으로 시작하지 않게 한다. upload-artifact는 숨김 파일을 기본으로 빼고 올린다.
+      - name: 변경을 패치로 남기기
+        id: patch
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          out="$RUNNER_TEMP/codex-out"
+          mkdir -p "$out"
+          git add -N .
+          git diff --binary --no-renames HEAD > "$out/changes.patch"
+          if [ -s "$out/changes.patch" ]; then
+            cp .pr-body.md "$out/pr-body.md" 2>/dev/null ||
+              printf 'Closes #%s\n\nCodex가 PR 템플릿을 채우지 않았습니다. 본문을 직접 채워 주세요.\n' "$ISSUE_NUMBER" > "$out/pr-body.md"
+            echo "has_patch=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: steps.patch.outputs.has_patch == 'true'
+        with:
+          name: codex-patch
+          path: ${{ runner.temp }}/codex-out/
+          retention-days: 1
+
+  pr:
+    needs: codex
+    # Codex가 실패해도 이슈에 알리려고 돈다. codex 잡이 건너뛴 코멘트(다른 코멘트, 외부인)에서는 돌지 않는다.
+    if: always() && needs.codex.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # GITHUB_TOKEN은 쓰지 않는다. 쓰기는 아래 앱 토큰으로만 한다.
+    permissions: {}
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.CODEX_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.CODEX_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      # codex 잡과 같은 커밋(코멘트가 달린 시점의 기본 브랜치 커밋)을 받아 패치를 적용한다.
+      - uses: actions/checkout@v4
+        if: needs.codex.outputs.has_patch == 'true'
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+
+      - uses: actions/download-artifact@v8
+        if: needs.codex.outputs.has_patch == 'true'
+        with:
+          name: codex-patch
+          path: ${{ runner.temp }}/codex-out
+
+      # 앱에 workflows 권한이 없어서 워크플로 파일을 바꾼 커밋은 푸시가 거부된다. 푸시 전에 막고 이유를 알린다.
+      - name: 워크플로 파일 변경 확인
+        id: guard
+        if: needs.codex.outputs.has_patch == 'true'
+        run: |
+          if grep -q '^diff --git a/\.github/workflows/' "$RUNNER_TEMP/codex-out/changes.patch"; then
+            echo "::error::Codex가 .github/workflows/를 바꿨습니다. 앱 토큰으로는 푸시할 수 없어 PR을 열지 않습니다."
+            exit 1
+          fi
+
+      # 커밋 작성자는 앱의 봇 계정이다(<id>+<slug>[bot]@users.noreply.github.com). 사람의 이메일을 쓰지 않는다.
+      - name: 커밋·푸시하고 드래프트 PR 열기
+        id: open-pr
+        if: needs.codex.outputs.has_patch == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          RESULT: ${{ needs.codex.outputs.result }}
+        run: |
+          title=$(jq -r .title <<< "$RESULT")
+          branch="codex/issue-$ISSUE_NUMBER-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          bot_id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "$bot_id+${APP_SLUG}[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git apply --index "$RUNNER_TEMP/codex-out/changes.patch"
+          git commit -m "$title"
+          git push origin "$branch"
+          url=$(gh pr create --draft --base "$BASE_BRANCH" --head "$branch" --title "$title" \
+            --body-file "$RUNNER_TEMP/codex-out/pr-body.md")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: 이슈에 결과 알리기
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          CODEX_JOB: ${{ needs.codex.result }}
+          HAS_PATCH: ${{ needs.codex.outputs.has_patch }}
+          RESULT: ${{ needs.codex.outputs.result }}
+          GUARD: ${{ steps.guard.outcome }}
+          PR_URL: ${{ steps.open-pr.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          summary=$(jq -r '.summary // empty' <<< "$RESULT" 2>/dev/null || true)
+          if [ -n "$PR_URL" ]; then
+            printf '드래프트 PR을 열었습니다: %s\n\n%s\n\ndiff를 확인한 뒤 Ready for review로 바꿔 주세요.\n' "$PR_URL" "$summary"
+          elif [ "$GUARD" = failure ]; then
+            printf 'Codex가 .github/workflows/ 아래 파일을 바꿔서 PR을 열지 않았습니다. 워크플로 변경은 사람이 직접 해 주세요. 실행 로그: %s\n\n%s\n' "$RUN_URL" "$summary"
+          elif [ "$CODEX_JOB" = success ] && [ "$HAS_PATCH" != true ]; then
+            printf 'Codex가 코드를 바꾸지 않고 끝냈습니다.\n\n%s\n' "$summary"
+          else
+            printf '작업을 끝내지 못했습니다. 실행 로그: %s\n\n%s\n' "$RUN_URL" "$summary"
+          fi > "$RUNNER_TEMP/comment.md"
+          gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"

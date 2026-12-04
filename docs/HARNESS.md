@@ -73,6 +73,7 @@
   `!`를 앞에 붙여 직접 돌리거나(네트워크 제한 없이 돌고 결과가 대화에 남는다) 터미널에서 돌린다.
   `npm run openapi`도 샌드박스 안에서는 실패하지만 PostToolUse 훅이 샌드박스 밖에서 다시 만든다.
   Codex CLI 0.170에서 확인한 동작이다. 버전을 올려 달라지면 이 항목과 4절 표의 allow 행을 고친다.
+  `codex.yml`도 `codex-version`을 같은 버전에 고정한다. 함께 올린다.
 
 ## 4. 권한 규칙의 이유
 
@@ -118,8 +119,9 @@
 
 ## 6. GitHub에서 도는 에이전트가 보는 하네스
 
-`claude.yml`과 `claude-code-review.yml`은 `anthropics/claude-code-action`으로 Claude Code를 돌린다. 각 워크플로의 동작은
-파일 머리 주석에 있다. 액션 안의 Claude Code도 로컬과 같이 `CLAUDE.md`의 import로 `AGENTS.md`를 읽고, 읽거나 고치는 파일에 맞는 rules를 불러온다.
+`claude.yml`과 `claude-code-review.yml`은 `anthropics/claude-code-action`으로 Claude Code를, `codex.yml`은 `openai/codex-action`으로
+Codex를 돌린다. 각 워크플로의 동작은 파일 머리 주석에 있다.
+액션 안의 Claude Code도 로컬과 같이 `CLAUDE.md`의 import로 `AGENTS.md`를 읽고, 읽거나 고치는 파일에 맞는 rules를 불러온다.
 
 - Claude 워크플로에서는 PR이 바꾼 하네스가 머지한 뒤에 적용된다. 액션은 Claude Code를 시작하기 전에 `.claude/`, `CLAUDE.md`, `AGENTS.md` 등을
   base 브랜치의 내용으로 되돌린다. PR이 CI의 Claude에게 줄 지시를 바꾸지 못하게 하는 장치다.
@@ -128,8 +130,16 @@
 - `claude.yml`에는 `ci.yml` 서버 잡과 같은 Postgres 서비스 컨테이너가 붙어 있다. `@claude`는 서버 테스트를 직접 돌리고, 버그를 고칠 때 회귀 테스트가 고치기 전 코드에서 실패하는지 스스로 확인한다. 리뷰 워크플로(`claude-code-review.yml`)에는 DB가 없다. 리뷰는 코드를 읽기만 하고, 테스트 결과는 PR의 CI가 보여 준다.
 - `@claude`가 여는 PR은 드래프트이고, 리뷰 워크플로는 드래프트를 건너뛴다. 사람이 diff를 보고 Ready for review를 누르면 AI 리뷰가 시작된다. 리뷰를 시작하고 머지하는 결정은 사람이 한다.
 - CI 리뷰어가 일관되게 보는 것은 `.github/REVIEW.md`와 rules가 다루는 것뿐이다. 리뷰 코멘트는 머지를 막지 않는다.
+- `codex.yml`은 이슈에 `/codex` 명령 코멘트가 달리면 Codex가 이슈를 고치고 드래프트 PR을 연다. 동작은
+  파일 머리 주석에, Codex에게 주는 지시는 `.github/codex/prompts/issue.md`에 있다. `claude.yml`과 같은 Postgres 서비스 컨테이너가 붙는다.
+- 액션 안의 Codex는 `AGENTS.md`를 읽지만 `.codex/`(권한 프로필, 규칙, 훅)는 로드하지 않는다. 프로젝트를 신뢰하지 않은 상태로 돌기
+  때문이다(3절). 권한은 워크플로가 만든 프로필(`:workspace`에 네트워크를 연 것)이 정해서 3절의 제약 없이 서버 테스트를 돌린다.
+  훅이 하던 `openapi.json` 재생성은 프롬프트가 Codex에게 맡기고, 빠뜨리면 PR의 `ci.yml`이 잡는다. 이슈에서만 돌고 기본 브랜치를 체크아웃하므로 PR이 바꾼 하네스는 쓰이지 않는다.
+- Codex는 쓰기 토큰 없이 돌고 변경을 패치로만 남긴다. 커밋·푸시·PR은 다음 잡이 GitHub 앱 토큰으로 한다. 앱과 시크릿은 `docs/ENV.md`에 있다.
 - Codex 코드 리뷰는 ChatGPT Codex Connector GitHub 앱이 돌린다. 설정은 ChatGPT의 Codex 코드 리뷰 설정에 있고, 리포지토리에는
   워크플로도 시크릿도 없다. 자동 리뷰는 `main`으로 가는 PR에서 돈다. 다른 브랜치로 가는 PR은 `@codex review` 코멘트로 부른다.
+- 이 앱은 `@codex` 멘션에 반응하므로 `codex.yml`은 `/codex`를 쓴다. 앱의 GitHub 연동 문서는 리뷰(`@codex review`)만 안내한다.
+  코멘트로 코드 수정을 맡기던 방식(`@codex fix …`)은 문서에서 빠졌고, 지원 중단 예정인 Codex Cloud (Legacy) 환경에서 돈다.
 - Codex 리뷰 규칙의 원본은 `AGENTS.md`의 `## Code Review Rules` 절이다. 이 절이 `.github/REVIEW.md`와 경로별 rules를
   가리키므로 두 리뷰어가 같은 기준을 쓴다. 리뷰 기준을 바꿀 때는 `.github/REVIEW.md`를 고치고 이 절은 그대로 둔다.
   Codex는 GitHub에 P0·P1 지적만 달기 때문에 이 절이 항목 위반을 P1로 다루게 한다.
