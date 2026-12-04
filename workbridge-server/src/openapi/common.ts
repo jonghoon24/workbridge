@@ -194,12 +194,19 @@ export const ATTACHMENT_DOWNLOAD: ErrorSpec = [
   cause('STORAGE_UNAVAILABLE', '저장소(Supabase Storage)가 다운로드 URL을 만들지 못함'),
 ];
 
-/** `imageUpload` (field `image`, one 5 MB image) and storing it (502). */
+/** Multipart parsing for one image of up to 5 MB. */
+export function imageUploadErrors(fieldName: string): ErrorSpec {
+  return [
+    cause('TOO_MANY_FILES', '이미지가 둘 이상'),
+    cause('FILE_TYPE_UNSUPPORTED', '이미지가 아님'),
+    cause('MALFORMED_BODY', `\`${fieldName}\` 말고 다른 필드에 파일을 보냈거나 multipart 본문이 깨짐`),
+    cause('FILE_TOO_LARGE', '5MB 넘는 이미지'),
+  ];
+}
+
+/** Portfolio image parsing and storage. */
 export const IMAGE_UPLOAD: ErrorSpec = [
-  cause('TOO_MANY_FILES', '이미지가 둘 이상'),
-  cause('FILE_TYPE_UNSUPPORTED', '이미지가 아님'),
-  cause('MALFORMED_BODY', '`image` 말고 다른 필드에 파일을 보냈거나 multipart 본문이 깨짐'),
-  cause('FILE_TOO_LARGE', '5MB 넘는 이미지'),
+  ...imageUploadErrors('image'),
   cause('UPLOAD_FAILED', '저장소(Supabase Storage) 업로드 실패'),
 ];
 

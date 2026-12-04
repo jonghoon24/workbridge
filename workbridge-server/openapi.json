@@ -5287,7 +5287,7 @@
           "Users"
         ],
         "summary": "내 프로필 수정",
-        "description": "보낸 필드만 바꾼다. 프로필 이미지는 `multipart/form-data`의 `profileImage`(이미지 하나, 5MB)로 보낸다. 이미지가 아니거나 5MB를 넘으면 지금은 500이 난다(알려진 버그).",
+        "description": "보낸 필드만 바꾼다. 프로필 이미지는 `multipart/form-data`의 `profileImage`(이미지 하나, 최대 5MB)로 보낸다. 5MB를 넘으면 413 `FILE_TOO_LARGE`, 이미지가 아니면 400 `FILE_TYPE_UNSUPPORTED`를 반환한다.",
         "security": [
           {
             "bearerAuth": []
@@ -5349,7 +5349,7 @@
             }
           },
           "400": {
-            "description": "잘못된 요청\n\n- `VALIDATION_FAILED` — 요청 검증 실패. `fields`에 첫 번째 원인 필드 하나\n- `MALFORMED_BODY` — `Content-Type: application/json` 본문이 JSON으로 읽히지 않음(인증·검증보다 먼저)",
+            "description": "잘못된 요청\n\n- `VALIDATION_FAILED` — 요청 검증 실패. `fields`에 첫 번째 원인 필드 하나\n- `TOO_MANY_FILES` — 이미지가 둘 이상\n- `FILE_TYPE_UNSUPPORTED` — 이미지가 아님\n- `MALFORMED_BODY` — `profileImage` 말고 다른 필드에 파일을 보냈거나 multipart 본문이 깨짐\n- `MALFORMED_BODY` — `Content-Type: application/json` 본문이 JSON으로 읽히지 않음(인증·검증보다 먼저)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5366,6 +5366,8 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "TOO_MANY_FILES",
+                                "FILE_TYPE_UNSUPPORTED",
                                 "MALFORMED_BODY"
                               ]
                             },
@@ -5457,7 +5459,7 @@
             }
           },
           "413": {
-            "description": "본문이나 파일이 너무 큼\n\n- `PAYLOAD_TOO_LARGE` — JSON 본문이 100KB를 넘음",
+            "description": "본문이나 파일이 너무 큼\n\n- `FILE_TOO_LARGE` — 5MB 넘는 이미지\n- `PAYLOAD_TOO_LARGE` — JSON 본문이 100KB를 넘음",
             "content": {
               "application/json": {
                 "schema": {
@@ -5469,6 +5471,7 @@
                         "code": {
                           "type": "string",
                           "enum": [
+                            "FILE_TOO_LARGE",
                             "PAYLOAD_TOO_LARGE"
                           ]
                         },

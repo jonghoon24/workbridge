@@ -17,7 +17,7 @@ import {
 import { AppError } from '../lib/errors';
 import { authenticate, requireRole } from '../middlewares/auth';
 import { requireActiveUser } from '../middlewares/activeUser';
-import { upload } from '../middlewares/upload';
+import { profileImageUpload } from '../middlewares/attachmentUpload';
 import { validate } from '../middlewares/validate';
 import { payoutAccountBody } from '../schemas/settlements';
 import { profileUpdateBodyByRole } from '../schemas/users';
@@ -39,9 +39,9 @@ function validateProfileUpdate(req: Request, res: Response, next: NextFunction) 
 }
 
 router.get('/me', authenticate, requireActiveUser, getMe);
-// The upload runs before validation (multer fills `req.body`); its errors come first. A
-// non-image or oversized file is currently a 500, not a 400.
-router.patch('/me', authenticate, requireActiveUser, upload.single('profileImage'), validateProfileUpdate, updateMe);
+// Multipart parsing fills `req.body` before validation and reports upload errors first
+// (413 for oversized images, 400 for unsupported types).
+router.patch('/me', authenticate, requireActiveUser, profileImageUpload, validateProfileUpdate, updateMe);
 router.get('/me/applications', authenticate, requireRole('FREELANCER'), getMyApplications);
 router.get('/me/bookmarks', authenticate, requireRole('FREELANCER'), getMyBookmarks);
 router.get('/me/projects', authenticate, requireRole('CLIENT'), getMyProjects);

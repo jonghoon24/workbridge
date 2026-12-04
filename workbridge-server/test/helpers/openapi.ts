@@ -21,8 +21,8 @@ import { internalErrorBody } from '../../src/openapi/responses/common';
  *   status (`errors()` in `src/openapi/common.ts` lists exactly those), and only a `VALIDATION_FAILED`
  *   may carry `fields`.
  * - A 500 is never documented — it is a bug by definition — so it is only checked to be exactly
- *   `{ code: 'INTERNAL_ERROR', message: 'Internal Server Error' }`. The suite's deliberate 500s
- *   (`test/helpers/faults.ts`, and the profile image upload's 500 for a bad file) pass that.
+ *   `{ code: 'INTERNAL_ERROR', message: 'Internal Server Error' }`. This covers deliberate 500s
+ *   such as those triggered by `test/helpers/faults.ts`.
  * - A documented response without content (the OAuth redirects) has its body ignored.
  */
 
