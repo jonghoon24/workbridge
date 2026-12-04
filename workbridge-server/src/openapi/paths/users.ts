@@ -9,6 +9,7 @@ import {
   bearer,
   cause,
   errors,
+  imageUploadErrors,
   invalid,
   jsonBody,
   ok,
@@ -65,8 +66,8 @@ export function registerUserPaths(registry: OpenAPIRegistry): void {
     tags,
     summary: '내 프로필 수정',
     description:
-      '보낸 필드만 바꾼다. 프로필 이미지는 `multipart/form-data`의 `profileImage`(이미지 하나, 5MB)로 보낸다. '
-      + '이미지가 아니거나 5MB를 넘으면 지금은 500이 난다(알려진 버그).',
+      '보낸 필드만 바꾼다. 프로필 이미지는 `multipart/form-data`의 `profileImage`(이미지 하나, 최대 5MB)로 보낸다. '
+      + '5MB를 넘으면 413 `FILE_TOO_LARGE`, 이미지가 아니면 400 `FILE_TYPE_UNSUPPORTED`를 반환한다.',
     security: bearer,
     request: {
       body: {
@@ -83,7 +84,12 @@ export function registerUserPaths(registry: OpenAPIRegistry): void {
     },
     responses: {
       200: ok(myProfile, '수정된 프로필'),
-      ...errors(invalid(), ACTIVE_USER, cause('FORBIDDEN_ROLE', '토큰의 역할이 CLIENT·FREELANCER가 아님(검증할 스키마가 없음)')),
+      ...errors(
+        invalid(),
+        imageUploadErrors('profileImage'),
+        ACTIVE_USER,
+        cause('FORBIDDEN_ROLE', '토큰의 역할이 CLIENT·FREELANCER가 아님(검증할 스키마가 없음)'),
+      ),
     },
   });
 

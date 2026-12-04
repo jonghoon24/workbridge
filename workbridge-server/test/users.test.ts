@@ -18,10 +18,8 @@ import {
 import { invalidBody, invalidBodyFor } from './helpers/errors';
 
 /**
- * The Supabase boundary is mocked at the SDK, not at `src/middlewares/upload`, because that
- * module also exports the multer instance `users.routes` needs — replacing the module would
- * break the route. Mocking `createClient` leaves multer untouched while making a network call
- * impossible: no real client is ever constructed.
+ * Mocking the Supabase SDK exercises multipart parsing and `uploadToSupabase` without making
+ * a network call.
  */
 const { supabaseUpload, supabasePublicUrl } = vi.hoisted(() => ({
   supabaseUpload: vi.fn(),
@@ -51,6 +49,7 @@ beforeEach(() => {
 });
 
 const PNG = Buffer.from('89504e470d0a1a0a-not-really-a-png', 'utf8');
+const FIVE_MB = 5 * 1024 * 1024;
 
 /** Reviews need a contract, and a contract needs a project and an application behind it. */
 async function makeCompletedContract(clientId: string, freelancerId: string) {
@@ -581,7 +580,7 @@ describe('PATCH /api/users/me', () => {
   /*
    * This route is documented as `multipart/form-data`, and the client does send that —
    * it is the only way to attach `profileImage`. A JSON body nevertheless works: `express.json()`
-   * is mounted before the router, and `upload.single()` passes a non-multipart request straight
+   * is mounted before the router, and `profileImageUpload` passes a non-multipart request straight
    * through without touching `req.body`. The two are *not* equivalent, because
    * `normalizeSkillList` splits on commas only when the value is not already an array. Both paths
    * are pinned below so that difference is documented rather than incidental.
@@ -691,9 +690,7 @@ describe('PATCH /api/users/me', () => {
       expect(bucket.upload).toBe(supabaseUpload);
       expect(bucket.getPublicUrl).toBe(supabasePublicUrl);
 
-      // `uploadToSupabase` and the multer instance beside it are the real implementations —
-      // mocking the middleware module would have replaced the `upload` that `users.routes`
-      // needs, and multipart parsing would silently stop happening.
+      // Exercise the real storage wrapper and multipart parser with the SDK stub.
       expect(vi.isMockFunction(uploadToSupabase)).toBe(false);
 
       const freelancer = await makeFreelancer();
@@ -707,13 +704,14 @@ describe('PATCH /api/users/me', () => {
       expect((supabaseUpload.mock.calls[0] as [string, Buffer])[1].equals(PNG)).toBe(true);
     });
 
-    it('stores the uploaded image URL returned by storage', async () => {
+    it('accepts a 5 MB image and stores its URL', async () => {
       const freelancer = await makeFreelancer();
+      const image = Buffer.alloc(FIVE_MB);
 
       const res = await authed(freelancer)
         .patch('/api/users/me')
         .field('name', '이미지 업로드')
-        .attach('profileImage', PNG, { filename: 'me.png', contentType: 'image/png' });
+        .attach('profileImage', image, { filename: 'me.png', contentType: 'image/png' });
 
       expect(res.status).toBe(200);
       expect(res.body.profileImage).toMatch(
@@ -727,7 +725,7 @@ describe('PATCH /api/users/me', () => {
       expect(supabaseUpload).toHaveBeenCalledTimes(1);
       const [path, buffer, options] = supabaseUpload.mock.calls[0] as [string, Buffer, unknown];
       expect(path).toMatch(/^profiles\//);
-      expect(buffer.equals(PNG)).toBe(true);
+      expect(buffer.equals(image)).toBe(true);
       expect(options).toMatchObject({ contentType: 'image/png', upsert: true });
     });
 
@@ -758,16 +756,32 @@ describe('PATCH /api/users/me', () => {
       expect(stored).toMatchObject({ experienceYears: 3, profileImage: null });
     });
 
-    it('never reaches storage for a non-image upload', async () => {
+    it.each([
+      {
+        input: 'a non-image file',
+        filename: 'notes.txt',
+        contentType: 'text/plain',
+        size: 5,
+        status: 400,
+        code: 'FILE_TYPE_UNSUPPORTED',
+      },
+      {
+        input: 'an image over 5 MB',
+        filename: 'me.png',
+        contentType: 'image/png',
+        size: FIVE_MB + 1,
+        status: 413,
+        code: 'FILE_TOO_LARGE',
+      },
+    ])('rejects $input with $status before reaching storage', async ({ filename, contentType, size, status, code }) => {
       const freelancer = await makeFreelancer();
 
-      await authed(freelancer)
+      const res = await authed(freelancer)
         .patch('/api/users/me')
-        .attach('profileImage', Buffer.from('hello'), {
-          filename: 'notes.txt',
-          contentType: 'text/plain',
-        });
+        .attach('profileImage', Buffer.alloc(size), { filename, contentType });
 
+      expect(res.status).toBe(status);
+      expect(res.body.error.code).toBe(code);
       expect(supabaseUpload).not.toHaveBeenCalled();
       const stored = await prisma.user.findUniqueOrThrow({ where: { id: freelancer.id } });
       expect(stored.profileImage).toBeNull();

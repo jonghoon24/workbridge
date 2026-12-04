@@ -8,13 +8,9 @@ import { buildStorageKey, decodeOriginalName } from '../lib/storageKey';
 import { uploadToSupabase } from './upload';
 
 /**
- * Multipart upload middleware for portfolio images. Message and milestone-submission attachments
- * no longer pass through the server: the browser uploads them straight to the private bucket
- * (`lib/attachmentStorage.ts`, `services/attachments.service.ts`).
- * Unlike the profile-image `upload` in `./upload.ts` — whose filter throws a plain `Error`, so an
- * oversized or non-image profile image still surfaces as a 500 — every rejection here is an
- * `AppError`: oversized → 413, anything else → 400. The profile-image middleware has not been
- * moved to this pattern yet.
+ * Multipart upload middleware for profile and portfolio images. Input errors become typed
+ * `AppError`s. Message and milestone-submission attachments upload directly to the private
+ * bucket (`lib/attachmentStorage.ts`, `services/attachments.service.ts`).
  */
 
 export interface UploadPolicy {
@@ -82,13 +78,18 @@ export function createUpload(policy: UploadPolicy): RequestHandler {
   };
 }
 
-/** Field `image`: one image, 5 MB. Sets `req.file`. */
-export const imageUpload = createUpload({
-  fieldName: 'image',
-  maxFiles: 1,
-  maxBytes: 5 * MB,
-  allow: (mimetype) => mimetype.startsWith('image/'),
-});
+/** Parses one image of up to 5 MB into `req.file`. */
+function singleImageUpload(fieldName: string): RequestHandler {
+  return createUpload({
+    fieldName,
+    maxFiles: 1,
+    maxBytes: 5 * MB,
+    allow: (mimetype) => mimetype.startsWith('image/'),
+  });
+}
+
+export const imageUpload = singleImageUpload('image');
+export const profileImageUpload = singleImageUpload('profileImage');
 
 export interface StoredFile {
   url: string;
