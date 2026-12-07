@@ -38,7 +38,6 @@
 | 스킬 | `.claude/skills/` | 같은 폴더 | `.agents/skills`(`.claude/skills`를 가리키는 링크) |
 | 훅 | `.claude/hooks/*.sh` | `.claude/settings.json`의 `hooks` | `.codex/hooks.json` |
 | 권한 | 도구별 | `.claude/settings.json`의 `permissions` | `.codex/config.toml`의 권한 프로필(파일), `.codex/rules/workbridge.rules`(커맨드) |
-| MCP | 도구별 | `.mcp.json` | `.codex/config.toml`의 `mcp_servers` |
 
 - `CLAUDE.md`를 지우고 Claude Code가 `AGENTS.md`를 직접 읽게 두지 않는다. 그 방식은 `CLAUDE.md`나 `CLAUDE.local.md`가
   하나라도 있으면 꺼지므로, `CLAUDE.local.md`를 둔 개발자에게서 팀 지시문이 빠진다.
@@ -55,9 +54,8 @@
 
 1. 리포지토리 루트에서 `codex`를 띄우고 "Trust this folder?"에서 "Trust and continue"를 고른다.
 2. 이어서 뜨는 "Hooks need review"에서 훅 세 개를 검토하고 신뢰한다(나중에는 `/hooks`).
-3. `codex mcp login sentry`로 Sentry에 로그인한다.
 
-- `.codex/`(설정, 권한 프로필, 규칙, 훅, MCP)는 신뢰한 프로젝트에서만 로드된다. 신뢰하지 않으면 통째로 빠지고
+- `.codex/`(설정, 권한 프로필, 규칙, 훅)는 신뢰한 프로젝트에서만 로드된다. 신뢰하지 않으면 통째로 빠지고
   `codex exec`는 "Untrusted project-local configuration is disabled" 경고만 낸다. `AGENTS.md`와 스킬은 신뢰와 상관없이 읽힌다.
 - 훅 신뢰는 클론 경로와 훅 정의의 해시로 `~/.codex/config.toml`에 기록된다. `.codex/hooks.json`이 바뀌면 다시 신뢰한다.
   TUI는 신뢰하지 않은 훅을 알려 주지만 `codex exec`는 경고 없이 건너뛴다.
@@ -115,17 +113,11 @@
 - `main`의 삭제와 강제 push를 막는다. 관리자를 포함해 아무도 우회할 수 없다.
 - 머지 전에 필수 체크 세 개가 통과해야 한다. `ci.yml`의 `workbridge-server`와 `workbridge-client`, `e2e.yml`의 `playwright (chromium)`이다.
 
-## 6. MCP
-
-Sentry MCP 서버를 연결한다. Claude Code는 `.mcp.json`, Codex는 `.codex/config.toml`이 같은 서버를 가리킨다.
-프로덕션과 프리뷰 서버의 오류를 Sentry 프로젝트 `workbridge-server`에서 조회해 원인을 찾을 때 쓴다.
-사용자마다 OAuth 로그인이 필요하다(Claude Code는 `/mcp`, Codex는 `codex mcp login sentry`).
-
-## 7. 팀이 공유하는 것 / 내 컴퓨터에만 두는 것
+## 6. 팀이 공유하는 것 / 내 컴퓨터에만 두는 것
 
 | | Claude Code | Codex |
 |---|---|---|
-| 팀이 공유(커밋) | `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, `.claude/{rules,hooks,skills}/`, `.mcp.json` | `AGENTS.md`, `.codex/config.toml`, `.codex/rules/`, `.codex/hooks.json`, `.agents/skills` |
+| 팀이 공유(커밋) | `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, `.claude/{rules,hooks,skills}/` | `AGENTS.md`, `.codex/config.toml`, `.codex/rules/`, `.codex/hooks.json`, `.agents/skills` |
 | 내 컴퓨터에만 | `.claude/settings.local.json`, `CLAUDE.local.md`, `~/.claude/` | `~/.codex/config.toml`, `~/.codex/AGENTS.md`, `~/.codex/rules/` |
 
 - `.gitignore`는 `.claude/`, `.codex/`, `.agents/`에서 위 공유 파일만 추적하고, `CLAUDE.local.md`와 `AGENTS.override.md`를 무시한다.

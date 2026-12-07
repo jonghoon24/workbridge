@@ -14,7 +14,3 @@ extends = ":workspace"
 "**/.env.test" = "deny"
 "**/.env.*.local" = "deny"
 "**/.env.production*" = "deny"
-
-# .mcp.json과 같은 서버. 개발자마다 `codex mcp login sentry`로 로그인한다.
-[mcp_servers.sentry]
-url = "https://mcp.sentry.dev/mcp"

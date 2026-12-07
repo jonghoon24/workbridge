@@ -16,7 +16,7 @@
 
 | 패키지 | 스택 |
 | --- | --- |
-| `workbridge-server` | Node 22, Express, TypeScript, Prisma, PostgreSQL(Supabase), Supabase Storage, 토스페이먼츠, Sentry(선택, `SENTRY_DSN`) |
+| `workbridge-server` | Node 22, Express, TypeScript, Prisma, PostgreSQL(Supabase), Supabase Storage, 토스페이먼츠 |
 | `workbridge-client` | Next.js 14 App Router(JSX), Tailwind CSS, Zustand, Axios |
 
 두 패키지는 따로 설치하고 따로 배포합니다(Vercel). 브라우저는 같은 출처의 `/api/*`를 부르고 Next 라우트 핸들러가 백엔드로 전달합니다.
@@ -71,7 +71,7 @@ npm run lint && npm run build
 
 ## 배포
 
-백엔드와 프론트엔드를 각각 Vercel에 배포합니다. 환경(로컬, CI, 프리뷰, 프로덕션), 마이그레이션, Sentry, 프로덕션 환경의 한계는 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)에 있습니다.
+백엔드와 프론트엔드를 각각 Vercel에 배포합니다. 환경(로컬, CI, 프리뷰, 프로덕션), 마이그레이션, 프로덕션 환경의 한계는 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)에 있습니다.
 
 ## 문서
 
@@ -84,7 +84,7 @@ npm run lint && npm run build
 | [docs/ENV.md](docs/ENV.md) | 환경변수를 넣는 곳(환경별)과 외부 서비스 설정. 변수 설명은 각 패키지의 `.env.example` |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 환경, Vercel 배포, 프로덕션 환경의 한계 |
 | [docs/SEED_DATA.md](docs/SEED_DATA.md) | 시드 데이터와 둘러보기 시나리오 |
-| [docs/HARNESS.md](docs/HARNESS.md) | 에이전트 하네스(Claude Code, Codex): 문서 배치 원칙, 도구별 설정 위치, Codex 처음 설정, 권한 규칙의 이유, `main` 브랜치 보호, MCP, 팀 공유와 개인 설정 |
+| [docs/HARNESS.md](docs/HARNESS.md) | 에이전트 하네스(Claude Code, Codex): 문서 배치 원칙, 도구별 설정 위치, Codex 처음 설정, 권한 규칙의 이유, `main` 브랜치 보호, 팀 공유와 개인 설정 |
 | [.github/REVIEW.md](.github/REVIEW.md) | 코드 리뷰 기준 |
 
 ## 기여
