@@ -3,7 +3,6 @@ import type { ErrorRequestHandler } from 'express';
 import { AppError } from '../lib/errors';
 import type { AppErrorCode } from '../lib/errors';
 import { logger } from '../lib/logger';
-import { captureError, flushSentry, isSentryEnabled } from '../lib/sentry';
 import type { ErrorEnvelope } from '../types/index';
 
 /** `express.json()` (body-parser) could not parse the body; its own message quotes the parser. */
@@ -63,11 +62,6 @@ function toAppError(err: unknown): AppError | null {
  * with theirs (`toAppError`), and anything else with a 500 `INTERNAL_ERROR`. The only error-level
  * log in the request path, and only for a 500.
  *
- * A 500 is also reported to Sentry when `SENTRY_DSN` is set. The handler itself stays
- * synchronous (Express 4 ignores a returned promise, and a rejection would go unhandled); the
- * response is sent only after the event has been flushed, because Vercel may freeze the
- * function as soon as it goes out. Without a DSN the response is sent synchronously, as before.
- *
  * An error that arrives after the response has been sent (a throw after `res.json`) is not
  * answered again — a second write would throw `ERR_HTTP_HEADERS_SENT`. It is logged as an
  * unhandled error and handed to Express's default handler, which closes the connection.
@@ -97,44 +91,15 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
       },
     }
     : { error: { code: 'INTERNAL_ERROR', message: INTERNAL_ERROR_MESSAGE } };
-  const send = () => {
-    res.status(status).json(body);
-  };
 
-  if (status !== 500) {
-    send();
-    return;
-  }
-
-  const requestId = res.locals.requestId as string | undefined;
-  const path = req.originalUrl.split('?')[0];
-
-  logger.error('unhandled error', {
-    requestId,
-    method: req.method,
-    path,
-    err,
-  });
-
-  if (!isSentryEnabled()) {
-    send();
-    return;
-  }
-
-  // `req.user` is typed non-optional but is only set behind `authenticate`; read it as the
-  // optional value it really is here, since this handler runs for every route.
-  void captureError(err, {
-    tags: { requestId, method: req.method, path },
-    userId: req.user?.id,
-  })
-    .then(() => flushSentry(2000))
-    .finally(() => {
-      // Neither step rejects. A throw from `send` itself (headers already sent) goes to
-      // Express's default handler, as it would have synchronously.
-      try {
-        send();
-      } catch (sendErr) {
-        next(sendErr);
-      }
+  if (status === 500) {
+    logger.error('unhandled error', {
+      requestId: res.locals.requestId as string | undefined,
+      method: req.method,
+      path: req.originalUrl.split('?')[0],
+      err,
     });
+  }
+
+  res.status(status).json(body);
 };

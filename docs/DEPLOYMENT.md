@@ -108,14 +108,6 @@ gh workflow run seed.yml -f environment=preview -f confirm=seed
 - 프론트엔드 `NEXT_PUBLIC_API_URL` → 백엔드 Vercel URL. Related Projects 값이 없는 CLI 배포에서 쓰인다.
 - 결제 우회 플래그는 두 패키지 모두 `false`로 둔다(아래 "프로덕션 환경의 한계" 7번).
 
-## Sentry
-
-`SENTRY_DSN`을 설정하면 서버 오류를 Sentry로 보낸다. **비어 있으면 꺼져 있고** `@sentry/node`도 불러오지 않는다. 이때 모든 Sentry 호출은 바로 돌아온다.
-
-- **보내는 것은 두 가지뿐이다.** 응답이 500으로 끝난 요청(`errorHandler`)과 최종 실패한 작업(`jobs/runner.ts`, 영구 실패나 재시도 소진)이다. 4xx와 다시 시도될 작업 실패는 보내지 않는다. 오류만 보내고 개인정보(IP·쿠키·요청 본문)는 붙이지 않는다(`src/lib/sentry.ts`).
-- **서버리스에서는 응답 직후 함수가 멈출 수 있다.** 그래서 500 응답을 보내기 전과 작업 큐 실행이 끝날 때 짧게 `flush`한다. 시간 안에 못 보내면 `warn` 한 줄을 남기고 응답은 그대로 나간다. 그 이벤트는 잃을 수 있다.
-- 기존 `error` 로그 한 줄은 그대로 남는다. Sentry 자체의 실패는 `warn`이다.
-
 ## 프로덕션 환경의 한계
 
 로컬 개발에서는 다 동작하지만 프로덕션(Vercel)에서는 막혀 있거나 손이 필요한 것들이다. 각각 의도된 현재 상태이고, 바꾸는 것은 배포 결정과 함께 한다.
