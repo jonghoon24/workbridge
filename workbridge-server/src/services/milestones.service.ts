@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import type { ApprovalType, Milestone, MilestoneStatus } from '@prisma/client';
 
 import prisma from '../lib/prisma';
+import { logger } from '../lib/logger';
 import { AppError, invalidField } from '../lib/errors';
 import { CONTRACT_CANCELLED } from '../lib/contractMessages';
 import { env } from '../env';
@@ -529,6 +530,12 @@ export async function submitMilestone(
 
     const updated = await tx.milestone.findUniqueOrThrow({ where: { id: milestoneId }, include: milestoneInclude });
     return { milestone: serializeMilestone(updated), submission };
+  });
+  logger.info('milestone submitted', {
+    milestoneId,
+    contractId: milestone.contractId,
+    sequence: milestone.sequence,
+    round: result.submission.round,
   });
   return presignAttachments(result);
 }
