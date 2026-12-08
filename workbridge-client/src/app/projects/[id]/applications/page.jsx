@@ -34,20 +34,23 @@ export default function ApplicationsPage() {
   }, [id]);
 
   async function handleUpdate(application, status) {
+    // 수락은 되돌릴 수 없다. 계약이 바로 생기고 대기 중인 다른 지원이 모두 거절되므로 항상 묻는다.
     if (status === 'ACCEPTED') {
+      const name = application.freelancer?.name || '지원자';
       const proposedAmount = Number(application.expectedRate);
       const projectBudget = Number(application.project?.budget);
-
-      if (
+      const amountNote = (
         Number.isFinite(proposedAmount)
         && Number.isFinite(projectBudget)
         && proposedAmount !== projectBudget
-      ) {
-        const confirmed = confirm(
-          `프로젝트 예산은 ${formatWon(projectBudget)}이고, ${application.freelancer?.name || '지원자'}님의 희망 금액은 ${formatWon(proposedAmount)}입니다.\n계약 금액은 희망 금액으로 생성됩니다. 수락하시겠습니까?`
-        );
-        if (!confirmed) return;
-      }
+      )
+        ? `프로젝트 예산은 ${formatWon(projectBudget)}이고, ${name}님의 희망 금액은 ${formatWon(proposedAmount)}입니다.\n계약 금액은 희망 금액으로 생성됩니다.\n`
+        : '';
+
+      const confirmed = confirm(
+        `${amountNote}${name}님의 지원을 수락하면 계약서가 만들어지고, 대기 중인 다른 지원은 모두 거절됩니다. 수락하시겠습니까?`
+      );
+      if (!confirmed) return;
     }
 
     const appId = application.id;

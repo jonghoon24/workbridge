@@ -25,6 +25,7 @@ test('의뢰인이 지원을 수락하면 계약이 생기고, 양측이 서명�
 
   // 수락하면 새 계약서로 이동한다. 아직 서명 전이다.
   await expect(clientPage).toHaveURL(/\/contracts\/[^/]+$/);
+  expect(clientPage.dialogs.some((message) => message.includes('대기 중인 다른 지원은 모두 거절됩니다'))).toBe(true);
   const contractPath = new URL(clientPage.url()).pathname;
   await expect(clientPage.getByRole('heading', { name: '계약서' })).toBeVisible();
   await expect(clientPage.getByText('서명 대기', { exact: true })).toBeVisible();
