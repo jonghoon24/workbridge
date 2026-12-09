@@ -19,7 +19,7 @@
   서버 파일 하나를 고치면 여러 rule이 함께 들어온다. 그래서 같은 규칙은 한 파일에만 둔다.
 - `docs/`는 코드 옆에 둘 수 없는 것을 서술한다. 여러 파일에 걸친 "왜", 리포지토리 밖의 운영 지식, 제품 결정과 그 이유가 여기 온다. rules의 명령문은 다시 적지 않고 링크한다.
 - `.github/REVIEW.md`는 로컬 `pre-pr-review` 스킬과 사람 리뷰어가 함께 읽는 리뷰 기준이다. 항목 번호는 `REVIEW #n`으로 참조되므로 바꾸지 않는다.
-- 스킬(`.claude/skills/`)은 여러 단계를 거치는 절차를 담는다. 언제 쓰는지는 `description`이 말한다. 본문은 두 도구에서
+- 스킬(`.agents/skills/`)은 여러 단계를 거치는 절차를 담는다. 언제 쓰는지는 `description`이 말한다. 본문은 두 도구에서
   모두 따를 수 있게 쓰고, 도구마다 방법이 다른 단계만 나눠 적는다.
 - 훅과 워크플로가 무엇을 왜 하는지는 그 파일의 머리 주석이 원본이다. 훅 스크립트는 `jq`가 있어야 돈다.
   Stop 훅은 정적 검사만 돌리고 테스트 스위트는 돌리지 않는다. 스위트는 실제 Postgres가 필요하다.
@@ -35,15 +35,15 @@
 |---|---|---|---|
 | 지시문 | `AGENTS.md` | `CLAUDE.md`의 `@AGENTS.md` | `AGENTS.md` |
 | 경로별 규칙 | `.claude/rules/*.md` | 같은 파일(`paths:`로 자동) | `AGENTS.md` "경로별 규칙" 표를 보고 직접 |
-| 스킬 | `.claude/skills/` | 같은 폴더 | `.agents/skills`(`.claude/skills`를 가리키는 링크) |
+| 스킬 | `.agents/skills/` | `.claude/skills`(`.agents/skills`를 가리키는 링크) | 같은 폴더 |
 | 훅 | `.claude/hooks/*.sh` | `.claude/settings.json`의 `hooks` | `.codex/hooks.json` |
 | 권한 | 도구별 | `.claude/settings.json`의 `permissions` | `.codex/config.toml`의 권한 프로필(파일), `.codex/rules/workbridge.rules`(커맨드) |
 
 - `CLAUDE.md`를 지우고 Claude Code가 `AGENTS.md`를 직접 읽게 두지 않는다. 그 방식은 `CLAUDE.md`나 `CLAUDE.local.md`가
   하나라도 있으면 꺼지므로, `CLAUDE.local.md`를 둔 개발자에게서 팀 지시문이 빠진다.
-- 스킬과 훅의 실제 파일은 `.claude/` 아래 둔다. Codex 샌드박스는 `.agents/`와 `.codex/`를 읽기 전용으로 보호해서,
-  원본이 거기 있으면 Codex가 스킬을 고칠 때마다 승인을 묻는다. 링크는 git이 심볼릭 링크로 저장하므로 Windows
-  체크아웃에는 `core.symlinks`가 필요하다.
+- 스킬의 실제 파일은 `.agents/skills/`에 두고 Claude Code는 링크인 `.claude/skills`로 읽는다. Codex 샌드박스는 `.agents/`와
+  `.codex/`를 읽기 전용으로 보호하므로 Codex가 스킬을 고칠 때는 승인을 거친다. 링크는 git이 심볼릭 링크로 저장하므로
+  Windows 체크아웃에는 `core.symlinks`가 필요하다.
 - 스킬 프런트매터의 `allowed-tools`, `argument-hint`는 Claude Code만 쓴다. Codex는 무시한다.
 - 훅 스크립트 하나가 두 도구의 입력을 함께 읽는다(입력 모양은 `protect-migrations.sh` 머리 주석). 두 도구 모두 셸로
   쓴 파일(`sed -i`, 리다이렉트)은 편집 훅에 걸리지 않는다. 커밋된 마이그레이션은 CI가 최종으로 막는다.
@@ -64,6 +64,8 @@
   worktree의 것이다.
 - 개인 `~/.codex/config.toml`이나 고른 프로필에 `sandbox_mode`가 있거나 `--sandbox`/`-s`로 띄우면 권한 프로필이
   꺼져 `.env`가 읽힌다. `sandbox_mode`는 두지 않는다.
+- TUI의 `/permissions`에서 모드를 골라도 권한 프로필이 꺼진다. Approve for me를 쓰려면 개인 `~/.codex/config.toml`에
+  `approvals_reviewer = "auto_review"`를 적는다.
 - 권한 프로필이 `.env` 읽기를 막는 동안에는 에이전트 커맨드의 네트워크가 열리지 않는다. allow 규칙에 맞는 커맨드도
   `.env` 차단과 네트워크 차단을 그대로 받고, 권한 상승을 승인한 커맨드는 `.git`에 쓸 수 있지만 네트워크는 막혀 있다. 그래서
   에이전트는 typecheck와 lint는 돌리지만 localhost Postgres나 네트워크가 필요한 커맨드(서버 테스트, `test-db.sh`,
@@ -117,7 +119,7 @@
 
 | | Claude Code | Codex |
 |---|---|---|
-| 팀이 공유(커밋) | `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, `.claude/{rules,hooks,skills}/` | `AGENTS.md`, `.codex/config.toml`, `.codex/rules/`, `.codex/hooks.json`, `.agents/skills` |
+| 팀이 공유(커밋) | `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, `.claude/{rules,hooks}/`, `.claude/skills`(링크) | `AGENTS.md`, `.codex/config.toml`, `.codex/rules/`, `.codex/hooks.json`, `.agents/skills/` |
 | 내 컴퓨터에만 | `.claude/settings.local.json`, `CLAUDE.local.md`, `~/.claude/` | `~/.codex/config.toml`, `~/.codex/AGENTS.md`, `~/.codex/rules/` |
 
 - `.gitignore`는 `.claude/`, `.codex/`, `.agents/`에서 위 공유 파일만 추적하고, `CLAUDE.local.md`와 `AGENTS.override.md`를 무시한다.

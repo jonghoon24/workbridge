@@ -2,7 +2,7 @@
 // Logs in through the UI with the seed accounts (kim@example.com = client, park@example.com = freelancer, password123),
 // discovers seed ids (contracts, milestones, conversations, settlements, users) through the API, then captures every
 // page under src/app/ (+ 404 and the opened header menu) as PNGs named <role>-<viewport>-<route>.png (route "/" → "_", "/" alone → "index").
-// Needs both dev servers running and a seeded DB (see .claude/skills/run-workbridge); @playwright/test provides Chromium.
+// Needs both dev servers running and a seeded DB (see .agents/skills/run-workbridge); @playwright/test provides Chromium.
 import { chromium } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';

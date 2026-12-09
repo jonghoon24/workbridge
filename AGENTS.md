@@ -84,7 +84,7 @@ Claude Code는 맞는 파일을 읽거나 고칠 때 이 규칙을 자동으로 
 - 언어: 문서·커밋·PR·이슈·리뷰 코멘트와 작업 보고는 한국어(PR·코멘트·보고는 합니다체), 코드·식별자·테스트 이름은 영어.
 - 커밋: `type(scope): 한국어 서술` — type은 `feat|fix|docs|test|refactor|style|chore|ci`, scope는 `server|client|harness|deploy`(생략 가능).
 
-## 함정 (바로 사고가 나는 것)
+## 함정 (모르면 헷갈리기 쉬운 동작)
 
 - 프로젝트 목록·상세 등 일부 GET은 **읽기 전용이 아니다.** 시각에 맞춰 상태를 바꿔 줄 상주 프로세스가 없어서, 읽을 때
   마감이 지난 프로젝트를 닫고 남은 지원을 거절한다(지연 스윕, `docs/domain/projects-contracts.md`). 그래서 이 GET을

@@ -10,7 +10,7 @@ description: WorkBridge 앱을 로컬에서 빌드하고 띄워서 조작한다 
 `src/app/api/[...path]`와 `src/app/api/auth/*`가 `/api/*` 요청을 :4000으로 전달한다.
 
 확인하는 방법은 셋, 가벼운 것부터:
-1. `bash .claude/skills/run-workbridge/drive.sh` — API 스모크(health, 목록, 시드 로그인, 프록시).
+1. `bash .agents/skills/run-workbridge/drive.sh` — API 스모크(health, 목록, 시드 로그인, 프록시).
 2. `node workbridge-client/scripts/screenshots.mjs <출력 폴더> --base http://localhost:3000` — 주요 페이지의 Playwright 스크린샷.
 3. `bash scripts/e2e.sh`(리포지토리 루트) — `workbridge-client/e2e/`의 Playwright E2E 스펙.
 
@@ -92,8 +92,8 @@ tail -n2 /tmp/wb-server.log /tmp/wb-client.log
 
 ## 조작
 
-1. **API 스모크** — `bash .claude/skills/run-workbridge/drive.sh` → 마지막 줄이 `실패 0`이어야 한다.
-   다른 포트: `API_PORT=4001 CLIENT_PORT=3001 bash .claude/skills/run-workbridge/drive.sh`.
+1. **API 스모크** — `bash .agents/skills/run-workbridge/drive.sh` → 마지막 줄이 `실패 0`이어야 한다.
+   다른 포트: `API_PORT=4001 CLIENT_PORT=3001 bash .agents/skills/run-workbridge/drive.sh`.
 2. **스크린샷** — `node workbridge-client/scripts/screenshots.mjs <출력 폴더> --base http://localhost:3000`.
    옵션은 파일 머리 주석에 있고, `--base`를 빼면 :3001을 부른다. 스크립트는 페이지마다 네트워크가 잠잠해지고 로딩
    스피너가 사라질 때까지 기다린다. 새로 띄운 `next dev`는 처음 요청 때 컴파일하므로 첫 실행은 느리다.
