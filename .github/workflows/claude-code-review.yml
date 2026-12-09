@@ -1,24 +1,24 @@
 name: Claude Code Review
 
+# PR diff를 Claude가 .github/REVIEW.md 기준으로 리뷰하고, 지적은 인라인 코멘트로, 결과는 요약 코멘트 하나로 남긴다.
+# - 드래프트 PR은 건너뛰고, 리뷰 준비 상태로 바뀔 때(ready_for_review) 리뷰한다.
+# - 푸시가 이어지면 같은 PR의 이전 실행을 취소한다. 다시 리뷰할 때는 PR에 이미 있는 지적을 다시 달지 않고,
+#   요약 코멘트는 새로 달지 않고 고친다. 그래서 PR에는 요약 코멘트가 하나만 남는다.
+# - 한도는 40턴, 20분이다. 턴은 claude_args의 --max-turns, 시간은 잡의 timeout-minutes가 건다.
+
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
-    # Optional: Only run on specific file changes
-    # paths:
-    #   - "src/**/*.ts"
-    #   - "src/**/*.tsx"
-    #   - "src/**/*.js"
-    #   - "src/**/*.jsx"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   claude-review:
-    # Optional: Filter by PR author
-    # if: |
-    #   github.event.pull_request.user.login == 'external-contributor' ||
-    #   github.event.pull_request.user.login == 'new-developer' ||
-    #   github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR'
-
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: read
@@ -36,9 +36,68 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
-          plugins: 'code-review@claude-code-plugins'
-          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
-          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
-          # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
-          # or https://code.claude.com/docs/en/cli-reference for available options
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR: ${{ github.event.pull_request.number }}
+            HEAD: ${{ github.event.pull_request.head.sha }}
+
+            WorkBridge 리포지토리의 이 PR을 리뷰한다. 체크아웃은 얕은 클론이라 `git diff origin/main...HEAD`가 돌지 않는다.
+            diff는 `gh pr diff ${{ github.event.pull_request.number }}`로, 바뀐 파일 목록은 같은 커맨드에 `--name-only`를 붙여 본다.
+            턴은 40번이 한도다. diff는 한 번만 읽고, 주변 코드는 지적을 확인할 때만 연다.
+
+            ## 1. 기준 읽기
+            - `.github/REVIEW.md`를 읽는다. 번호 항목이 이 리포지토리의 리뷰 기준이다. 항목의 "확인:" 줄은
+              `git diff origin/main...HEAD` 대신 위의 `gh pr diff`로 따른다. 근거 링크(`.claude/rules/`, `docs/`)는
+              위반인지 판단이 갈릴 때만 연다.
+            - ESLint나 CI가 검사한다고 적힌 부분은 CI가 잡으므로 보지 않는다.
+            - REVIEW #12에 필요한 PR 본문과 연결된 이슈는 `gh pr view` / `gh issue view`로 읽는다.
+
+            ## 2. 이미 달린 지적 읽기
+            커밋이 추가로 푸시돼 다시 리뷰하는 경우가 있다. 지적을 달기 전에 PR의 기존 인라인 리뷰 코멘트를 모두 읽는다.
+
+            ```
+            gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments --paginate
+            ```
+
+            같은 문제를 같은 코드에 짚은 코멘트가 이미 있으면 다시 달지 않는다. 이전 실행이 단 것이든 사람이 단 것이든,
+            코드가 바뀌어 그 코멘트가 outdated가 됐든 같다. 이전 지적이 고쳐졌으면 그 스레드에 답하지 않는다.
+
+            ## 3. 지적 고르기
+            지적은 두 가지만 단다.
+            - 코드가 실제로 틀린 것: 잘못된 조건, 빠진 오류 처리, 경합, 깨진 호출처처럼 결과가 틀어지는 버그.
+            - `.github/REVIEW.md` 번호 항목을 어긴 것.
+
+            스타일, 취향, 이름, 리팩터링 제안, "~하면 더 좋겠다", 칭찬, 확인하지 않은 추측은 달지 않는다.
+            지적마다 diff와 주변 코드를 읽어 실제로 틀렸거나 기준을 어겼는지 확인한다. 확인하지 못했으면 달지 않는다.
+
+            ## 4. 인라인 코멘트 달기
+            지적은 `mcp__github_inline_comment__create_inline_comment`로 문제가 있는 줄에 하나씩 단다.
+            - 한국어 합니다체로 쓴다. 무엇이 왜 틀렸는지와 어떻게 고치면 되는지를 짧게 적는다.
+            - REVIEW.md 항목을 어긴 지적은 본문 맨 앞에 `REVIEW #n`을 붙인다(여러 항목이면 `REVIEW #3, #8`).
+              항목에 없는 버그에는 붙이지 않는다.
+            - 같은 원인이 여러 줄에 걸치면 첫 줄에 한 번만 달고 나머지 위치를 본문에 적는다.
+
+            ## 5. 요약 코멘트 남기기
+            PR의 요약 코멘트는 하나만 둔다. 새로 달지 않고 아래 커맨드로 이 봇의 마지막 코멘트를 고친다.
+            없으면 커맨드가 새로 만든다. 본문의 백틱이 셸에서 실행되지 않도록 따옴표 친 heredoc으로 넘긴다.
+
+            ```
+            gh pr comment ${{ github.event.pull_request.number }} --edit-last --create-if-none --body-file - <<'EOF'
+            <본문>
+            EOF
+            ```
+
+            본문은 한국어 합니다체로, 이 형식을 따른다.
+
+            ```
+            ## Claude 코드 리뷰
+            리뷰한 커밋: <HEAD의 앞 7자리>
+
+            <이번 실행에서 새로 단 지적 목록. 지적마다 `REVIEW #n`(있으면), file:line, 한 줄 요약>
+            <PR에 남아 있는 이전 지적 중 아직 고쳐지지 않은 것의 개수>
+            ```
+
+            새 지적이 없으면 목록 대신 "새로 단 지적이 없습니다."라고 쓴다. 요약에는 인라인 코멘트에 단 것 말고 새 지적을 넣지 않는다.
+          claude_args: >-
+            --max-turns 40
+            --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh issue view:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*),Bash(gh pr comment ${{ github.event.pull_request.number }} --edit-last --create-if-none:*)"
