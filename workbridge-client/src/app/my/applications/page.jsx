@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import useAuthStore from '@/store/authStore';
@@ -12,10 +12,32 @@ import { BriefcaseIcon } from '@/components/ui/Icons';
 import { formatDate } from '@/lib/format';
 import { toUserMessage } from '@/lib/errorMessages';
 
+// 목록 API가 지원 전체를 한 번에 주므로 탭의 개수와 필터는 화면에서 계산한다.
+const TABS = [
+  { value: '', label: '전체' },
+  { value: 'PENDING', label: '검토 중' },
+  { value: 'ACCEPTED', label: '수락됨' },
+  { value: 'REJECTED', label: '거절됨' },
+];
+
 export default function MyApplicationsPage() {
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+
+  const counts = useMemo(() => {
+    const result = { '': applications.length };
+    TABS.forEach((tab) => {
+      if (tab.value) result[tab.value] = applications.filter((app) => app.status === tab.value).length;
+    });
+    return result;
+  }, [applications]);
+
+  const visible = useMemo(
+    () => (status ? applications.filter((app) => app.status === status) : applications),
+    [applications, status],
+  );
 
   useEffect(() => {
     useAuthStore.getState().initAuth();
@@ -33,9 +55,37 @@ export default function MyApplicationsPage() {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <h1 className="text-2xl sm:text-[28px] font-bold text-gray-900 mb-6">내 지원 현황</h1>
 
+      {!error && (
+        <div className="flex gap-1 border-b border-gray-200 mb-6 overflow-x-auto">
+          {TABS.map((tab) => {
+            const active = status === tab.value;
+            return (
+              <button
+                key={tab.value || 'all'}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setStatus(tab.value)}
+                className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${
+                  active
+                    ? 'border-primary-600 text-primary-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                {tab.label}{' '}
+                <span className={`text-xs ${active ? 'text-primary-600' : 'text-gray-400'}`}>
+                  {counts[tab.value]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {error ? (
         <EmptyState tone="error" title={error} />
-      ) : applications.length === 0 ? (
+      ) : visible.length === 0 && status ? (
+        <EmptyState icon={BriefcaseIcon} title="해당 상태의 지원이 없습니다" />
+      ) : visible.length === 0 ? (
         <EmptyState
           icon={BriefcaseIcon}
           title="아직 지원한 프로젝트가 없습니다"
@@ -47,7 +97,7 @@ export default function MyApplicationsPage() {
         />
       ) : (
         <div className="space-y-4">
-          {applications.map((app) => (
+          {visible.map((app) => (
             <Card key={app.id} data-testid="application-card" className="p-5">
               <div className="flex items-start justify-between">
                 <div className="flex-1">
