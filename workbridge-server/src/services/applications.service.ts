@@ -217,6 +217,19 @@ export async function decideApplication(
   // Only a pending application can be decided. Without this, accepting an already-decided
   // application would proceed and attempt a second live Contract on the project — and there is
   // at most one per project (a partial unique index), so that surfaced as a 500 rather than a conflict.
+  // The exception is an acceptance on a project that is not recruiting without any contract: the
+  // sweep (or a close/cancel) rejected the application, so the cause is the project, not the
+  // application. With a live contract the application was decided by that accept.
+  if (status === 'ACCEPTED' && project.status !== 'OPEN' && application.status !== 'ACCEPTED') {
+    const hasLiveContract = await prisma.contract.findFirst({
+      where: { projectId, status: { not: 'CANCELLED' } },
+      select: { id: true },
+    });
+    if (!hasLiveContract) {
+      throw new AppError('PROJECT_NOT_RECRUITING', 'Project is not recruiting');
+    }
+  }
+
   if (application.status !== 'PENDING') {
     throw new AppError('APPLICATION_ALREADY_PROCESSED', 'This application has already been processed');
   }

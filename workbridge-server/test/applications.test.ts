@@ -804,7 +804,7 @@ describe('PATCH /api/projects/:projectId/applications/:appId', () => {
     });
 
     // The sweep runs first, so the pending application is already REJECTED when it is checked:
-    // still a 409, and the same one whether or not a read path swept earlier.
+    // the cause reported is still the project (PROJECT_NOT_RECRUITING), whether or not a read path swept earlier.
     it('409s for a project past its deadline that nobody has swept yet, and the sweep rejects the applications', async () => {
       const s = await scenario();
       await prisma.project.update({ where: { id: s.project.id }, data: { deadline: daysFromNow(-1) } });
@@ -812,7 +812,7 @@ describe('PATCH /api/projects/:projectId/applications/:appId', () => {
       const res = await authed(s.client).patch(url(s.project.id, s.chosen.id)).send({ status: 'ACCEPTED' });
 
       expect(res.status).toBe(409);
-      expectErrorEnvelope(res.body, 'APPLICATION_ALREADY_PROCESSED');
+      expectErrorEnvelope(res.body, 'PROJECT_NOT_RECRUITING');
       expect(await prisma.contract.count()).toBe(0);
       expect((await prisma.project.findUniqueOrThrow({ where: { id: s.project.id } })).status).toBe('CLOSED');
       expect((await prisma.application.findUniqueOrThrow({ where: { id: s.chosen.id } })).status).toBe('REJECTED');
