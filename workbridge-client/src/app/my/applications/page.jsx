@@ -12,8 +12,16 @@ import { BriefcaseIcon } from '@/components/ui/Icons';
 import { formatDate } from '@/lib/format';
 import { toUserMessage } from '@/lib/errorMessages';
 
+const APPLICATION_FILTERS = [
+  { status: 'ALL', label: '전체', emptyTitle: '아직 지원한 프로젝트가 없습니다' },
+  { status: 'PENDING', label: '검토 중', emptyTitle: '검토 중인 지원이 없습니다' },
+  { status: 'ACCEPTED', label: '수락됨', emptyTitle: '수락된 지원이 없습니다' },
+  { status: 'REJECTED', label: '거절됨', emptyTitle: '거절된 지원이 없습니다' },
+];
+
 export default function MyApplicationsPage() {
   const [applications, setApplications] = useState([]);
+  const [selectedStatus, setSelectedStatus] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -29,17 +37,44 @@ export default function MyApplicationsPage() {
 
   if (loading) return <PageLoader />;
 
+  const applicationsByStatus = { PENDING: [], ACCEPTED: [], REJECTED: [] };
+  for (const application of applications) {
+    applicationsByStatus[application.status]?.push(application);
+  }
+  const isAll = selectedStatus === 'ALL';
+  const visibleApplications = isAll ? applications : applicationsByStatus[selectedStatus];
+
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <h1 className="text-2xl sm:text-[28px] font-bold text-gray-900 mb-6">내 지원 현황</h1>
 
+      {!error && (
+        <div role="group" aria-label="지원 상태" className="mb-4 flex flex-wrap gap-2">
+          {APPLICATION_FILTERS.map(({ status, label }) => (
+            <button
+              key={status}
+              type="button"
+              aria-pressed={selectedStatus === status}
+              onClick={() => setSelectedStatus(status)}
+              className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                selectedStatus === status
+                  ? 'border-primary-500 bg-primary-50 text-primary-700'
+                  : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
+              }`}
+            >
+              {label} {status === 'ALL' ? applications.length : applicationsByStatus[status].length}
+            </button>
+          ))}
+        </div>
+      )}
+
       {error ? (
         <EmptyState tone="error" title={error} />
-      ) : applications.length === 0 ? (
+      ) : visibleApplications.length === 0 ? (
         <EmptyState
           icon={BriefcaseIcon}
-          title="아직 지원한 프로젝트가 없습니다"
-          action={(
+          title={APPLICATION_FILTERS.find(({ status }) => status === selectedStatus).emptyTitle}
+          action={isAll && (
             <Link href="/projects" className="text-primary-600 hover:text-primary-700 font-semibold">
               프로젝트 찾기 →
             </Link>
@@ -47,7 +82,7 @@ export default function MyApplicationsPage() {
         />
       ) : (
         <div className="space-y-4">
-          {applications.map((app) => (
+          {visibleApplications.map((app) => (
             <Card key={app.id} data-testid="application-card" className="p-5">
               <div className="flex items-start justify-between">
                 <div className="flex-1">
