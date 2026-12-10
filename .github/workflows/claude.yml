@@ -1,5 +1,11 @@
 name: Claude Code
 
+# 이슈·PR에서 @claude로 부른 Claude가 작업하고, 서버 테스트까지 돌려 본다.
+# - ci.yml 서버 잡과 같은 테스트용 Postgres를 띄우고, Claude를 부르기 전에 서버 의존성 설치
+#   (postinstall이 Prisma 클라이언트를 생성한다)와 마이그레이션 적용을 끝내 둔다.
+# - 액션이 auto 모드로 돌아서 커맨드 허용 목록을 두지 않는다.
+# - 한도는 100턴, 45분이다. 턴은 claude_args의 --max-turns, 시간은 잡의 timeout-minutes가 건다.
+
 on:
   issue_comment:
     types: [created]
@@ -18,41 +24,63 @@ jobs:
       (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
       (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: write
       pull-requests: write
       issues: write
       id-token: write
       actions: read # Required for Claude to read CI results on PRs
+
+    # ci.yml 서버 잡과 같은 서비스 컨테이너다. 스위트는 Prisma를 모킹하지 않고 실제 Postgres로 돈다.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: workbridge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    # 잡 환경변수라 Claude가 돌리는 커맨드에도 그대로 보인다. 값과 이유는 ci.yml 서버 잡과 같다 —
+    # DB 이름의 "test"는 `test/helpers/db.ts`의 TRUNCATE 안전 검사를 통과하려고 넣었고,
+    # TEST_DATABASE_URL이 없으면 vitest.config.ts가 이 컨테이너와 맞지 않는 계정으로 접속한다.
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/workbridge_test
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/workbridge_test
+      TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/workbridge_test
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
           fetch-depth: 1
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workbridge-server/package-lock.json
+
+      - name: 서버 의존성 설치
+        working-directory: workbridge-server
+        run: npm ci
+
+      - name: 테스트 DB에 마이그레이션 적용
+        working-directory: workbridge-server
+        run: npx prisma migrate deploy
+
       - name: Run Claude Code
         id: claude
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-
-          # Optional: Customize the trigger phrase (default: @claude)
-          # trigger_phrase: "/claude"
-
-          # Optional: Trigger when specific user is assigned to an issue
-          # assignee_trigger: "claude-bot"
-
-          # Optional: Configure Claude's behavior with CLI arguments
-          # claude_args: |
-          #   --model claude-opus-4-1-20250805
-          #   --max-turns 10
-          #   --allowedTools "Bash(npm install),Bash(npm run build),Bash(npm run test:*),Bash(npm run lint:*)"
-          #   --system-prompt "Follow our coding standards. Ensure all new code has tests. Use TypeScript for new files."
-
-          # Optional: Advanced settings configuration
-          # settings: |
-          #   {
-          #     "env": {
-          #       "NODE_ENV": "test"
-          #     }
-          #   }
+          claude_args: |
+            --max-turns 100
+            --append-system-prompt "테스트용 Postgres가 떠 있고 workbridge-server의 의존성 설치와 마이그레이션 적용이 끝나 있다. 서버 코드를 바꿨으면 workbridge-server에서 npm test(파일 하나는 npx vitest run <파일>)로 테스트를 돌려 통과를 확인한다. 새 마이그레이션을 만들었으면 npx prisma migrate deploy로 먼저 적용한다."
