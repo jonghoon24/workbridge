@@ -27,10 +27,10 @@ body:
     validations:
       required: true
   - type: textarea
-    id: current
+    id: done
     attributes:
-      label: 현재 구현
-      description: 관련 화면·컴포넌트·엔드포인트. 이미 있는 API로 되는지, 서버 변경이 필요한지.
+      label: 완료 조건
+      description: 끝났다고 볼 기준. 화면이나 API에서 확인할 것, 필요한 테스트.
     validations:
       required: false
   - type: textarea

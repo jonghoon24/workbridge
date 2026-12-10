@@ -1,4 +1,4 @@
-blank_issues_enabled: false
+blank_issues_enabled: true
 contact_links:
   - name: 도메인 문서 (docs/domain/)
     url: https://github.com/jonghoon24/workbridge/blob/main/docs/domain/README.md
