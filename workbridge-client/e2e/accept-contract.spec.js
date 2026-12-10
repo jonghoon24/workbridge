@@ -42,6 +42,12 @@ test('의뢰인이 지원을 수락하면 계약이 생기고, 양측이 서명�
 
   // 프리랜서: 내 지원 현황에서 수락된 지원의 계약서로 이동해 서명
   await freelancerPage.goto('/my/applications');
+  const acceptedTab = freelancerPage.getByRole('tab', { name: /수락됨/ });
+  await acceptedTab.click();
+  await expect(acceptedTab).toHaveAttribute('aria-selected', 'true');
+  await expect(
+    freelancerPage.getByTestId('application-card').filter({ hasNot: freelancerPage.getByText('수락됨', { exact: true }) }),
+  ).toHaveCount(0);
   const application = freelancerPage
     .getByTestId('application-card')
     .filter({ has: freelancerPage.getByRole('link', { name: project.title }) });
