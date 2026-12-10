@@ -70,7 +70,7 @@ export function registerApplicationPaths(registry: OpenAPIRegistry): void {
     tags,
     summary: '지원 수락·거절(소유 의뢰인)',
     description:
-      '대기 중인 지원만. 수락하면 한 트랜잭션에서 다른 대기 지원 거절, 계약과 기본 마일스톤(30일 뒤 마감) 생성, '
+      '대기 중인 지원만. 수락은 모집 중인 프로젝트에서만 되고, 먼저 프로젝트 수명주기 스윕을 돌린다(행을 쓴다). 수락하면 한 트랜잭션에서 다른 대기 지원 거절, 계약과 기본 마일스톤(30일 뒤 마감) 생성, '
       + '프로젝트 마감, 알림, 대화방 생성까지 하고 `{ application, contract }`를 준다. 거절하면 지원 하나를 준다.',
     security: bearer,
     request: {
@@ -86,6 +86,7 @@ export function registerApplicationPaths(registry: OpenAPIRegistry): void {
         NOT_OWNER,
         cause('PROJECT_NOT_FOUND', '없거나 삭제된 프로젝트'),
         cause('APPLICATION_NOT_FOUND', '이 프로젝트의 지원이 아님, 지원자가 탈퇴했거나 삭제됨(수락 도중 포함)'),
+        cause('PROJECT_NOT_RECRUITING', '수락하려는데 프로젝트가 모집 중(`OPEN`, 마감 전)이 아님'),
         cause('APPLICATION_ALREADY_PROCESSED', '대기 중이 아님'),
         cause('CONTRACT_ALREADY_EXISTS', '동시에 다른 지원이 수락됨'),
       ),

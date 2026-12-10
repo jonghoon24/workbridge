@@ -189,6 +189,10 @@ export async function decideApplication(
   { status }: ApplicationDecisionInput,
   now: Date,
 ) {
+  // Like applying: the sweep runs first, so an `OPEN` project read after it is before its deadline
+  // and the result does not depend on whether a read path swept earlier.
+  if (status === 'ACCEPTED') await closeExpiredOpenProjects(now);
+
   const project = await prisma.project.findFirst({
     where: { id: projectId, deletedAt: null },
   });
@@ -218,6 +222,10 @@ export async function decideApplication(
   }
 
   if (status === 'ACCEPTED') {
+    // Only a recruiting project takes an acceptance (checked again under the lock below).
+    if (project.status !== 'OPEN') {
+      throw new AppError('PROJECT_NOT_RECRUITING', 'Project is not recruiting');
+    }
     // Atomic transaction: accept application, reject others, create contract and its default
     // milestone, close recruitment, notify, open the conversation (steps 1–7 below).
     const milestoneDueDate = defaultMilestoneDueDate(now);
@@ -227,10 +235,18 @@ export async function decideApplication(
         // it, two accepts each locked their own application and then waited on the other's to
         // reject it — a deadlock (40P01, a 500). The loser now waits, then hits the unique
         // contract below (409). A project deleted while this waited is gone (404).
-        const locked = await tx.$queryRaw<{ id: string }[]>`
-          SELECT "id" FROM "Project" WHERE "id" = ${projectId} AND "deletedAt" IS NULL FOR UPDATE`;
+        const locked = await tx.$queryRaw<{ id: string; status: string }[]>`
+          SELECT "id", "status" FROM "Project" WHERE "id" = ${projectId} AND "deletedAt" IS NULL FOR UPDATE`;
         if (locked.length === 0) {
           throw new AppError('PROJECT_NOT_FOUND', 'Project not found');
+        }
+        // A cancel or close that committed after the read above must not get a contract.
+        if (locked[0].status !== 'OPEN') {
+          // Lost to a concurrent accept that closed the project: the same conflict as the unique contract.
+          if (await tx.contract.findFirst({ where: { projectId, status: { not: 'CANCELLED' } }, select: { id: true } })) {
+            throw new AppError('CONTRACT_ALREADY_EXISTS', 'A contract already exists for this project');
+          }
+          throw new AppError('PROJECT_NOT_RECRUITING', 'Project is not recruiting');
         }
 
         // Accept only while still pending and the applicant still active, under the application's

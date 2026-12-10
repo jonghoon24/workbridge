@@ -787,6 +787,37 @@ describe('PATCH /api/projects/:projectId/applications/:appId', () => {
   });
 
   describe('ACCEPTED', () => {
+    it.each(['CANCELLED', 'CLOSED', 'UPCOMING'] as const)('409s when the project is %s and makes no contract', async (projectStatus) => {
+      const s = await scenario();
+      await prisma.project.update({
+        where: { id: s.project.id },
+        data: { status: projectStatus, recruitmentStartDate: projectStatus === 'UPCOMING' ? daysFromNow(5) : null },
+      });
+
+      const res = await authed(s.client).patch(url(s.project.id, s.chosen.id)).send({ status: 'ACCEPTED' });
+
+      expect(res.status).toBe(409);
+      expectErrorEnvelope(res.body, 'PROJECT_NOT_RECRUITING');
+      expect(await prisma.contract.count()).toBe(0);
+      expect((await prisma.application.findUniqueOrThrow({ where: { id: s.chosen.id } })).status).toBe('PENDING');
+      expect((await prisma.project.findUniqueOrThrow({ where: { id: s.project.id } })).status).toBe(projectStatus);
+    });
+
+    // The sweep runs first, so the pending application is already REJECTED when it is checked:
+    // still a 409, and the same one whether or not a read path swept earlier.
+    it('409s for a project past its deadline that nobody has swept yet, and the sweep rejects the applications', async () => {
+      const s = await scenario();
+      await prisma.project.update({ where: { id: s.project.id }, data: { deadline: daysFromNow(-1) } });
+
+      const res = await authed(s.client).patch(url(s.project.id, s.chosen.id)).send({ status: 'ACCEPTED' });
+
+      expect(res.status).toBe(409);
+      expectErrorEnvelope(res.body, 'APPLICATION_ALREADY_PROCESSED');
+      expect(await prisma.contract.count()).toBe(0);
+      expect((await prisma.project.findUniqueOrThrow({ where: { id: s.project.id } })).status).toBe('CLOSED');
+      expect((await prisma.application.findUniqueOrThrow({ where: { id: s.chosen.id } })).status).toBe('REJECTED');
+    });
+
     it('answers 404 for a soft-deleted freelancer\'s pending application and makes no contract', async () => {
       const s = await scenario();
       await prisma.user.update({ where: { id: s.winner.id }, data: { deletedAt: new Date() } });

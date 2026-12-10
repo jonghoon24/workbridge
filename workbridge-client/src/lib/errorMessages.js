@@ -92,6 +92,7 @@ export const CODE_MESSAGES = {
   PROJECT_STATUS_TRANSITION_INVALID: '지금 상태에서는 이 작업을 할 수 없습니다. 새로고침한 뒤 다시 확인해 주세요.',
   REOPEN_BLOCKED_BY_CONTRACT: '서명 대기 중인 계약이 있어 다시 모집할 수 없습니다. 계약을 철회한 뒤 다시 시도해 주세요.',
   PROJECT_NOT_ACCEPTING_APPLICATIONS: '지금은 지원을 받지 않는 프로젝트입니다.',
+  PROJECT_NOT_RECRUITING: '모집이 끝난 프로젝트라 지원을 수락할 수 없습니다. 새로고침한 뒤 다시 확인해 주세요.',
   APPLICATION_NOT_FOUND: '지원 내역을 찾을 수 없습니다.',
   APPLICATION_ALREADY_EXISTS: '이미 지원한 프로젝트입니다. 내 지원 현황에서 확인할 수 있습니다.',
   APPLICATION_ALREADY_PROCESSED: '이미 처리된 지원입니다. 새로고침한 뒤 다시 확인해 주세요.',
