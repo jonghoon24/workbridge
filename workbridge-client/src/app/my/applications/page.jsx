@@ -5,7 +5,7 @@ import Link from 'next/link';
 import api from '@/lib/api';
 import useAuthStore from '@/store/authStore';
 import Card from '@/components/ui/Card';
-import Badge, { StatusPill } from '@/components/ui/Badge';
+import Badge, { StatusPill, statusLabels } from '@/components/ui/Badge';
 import PageLoader from '@/components/ui/PageLoader';
 import EmptyState from '@/components/ui/EmptyState';
 import { BriefcaseIcon } from '@/components/ui/Icons';
@@ -15,9 +15,7 @@ import { toUserMessage } from '@/lib/errorMessages';
 // 목록 API가 지원 전체를 한 번에 주므로 탭의 개수와 필터는 화면에서 계산한다.
 const TABS = [
   { value: '', label: '전체' },
-  { value: 'PENDING', label: '검토 중' },
-  { value: 'ACCEPTED', label: '수락됨' },
-  { value: 'REJECTED', label: '거절됨' },
+  ...['PENDING', 'ACCEPTED', 'REJECTED'].map((value) => ({ value, label: statusLabels[value] })),
 ];
 
 export default function MyApplicationsPage() {
@@ -83,9 +81,7 @@ export default function MyApplicationsPage() {
 
       {error ? (
         <EmptyState tone="error" title={error} />
-      ) : visible.length === 0 && status ? (
-        <EmptyState icon={BriefcaseIcon} title="해당 상태의 지원이 없습니다" />
-      ) : visible.length === 0 ? (
+      ) : applications.length === 0 ? (
         <EmptyState
           icon={BriefcaseIcon}
           title="아직 지원한 프로젝트가 없습니다"
@@ -95,6 +91,8 @@ export default function MyApplicationsPage() {
             </Link>
           )}
         />
+      ) : visible.length === 0 ? (
+        <EmptyState icon={BriefcaseIcon} title="해당 상태의 지원이 없습니다" />
       ) : (
         <div className="space-y-4">
           {visible.map((app) => (
