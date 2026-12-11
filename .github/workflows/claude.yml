@@ -18,17 +18,59 @@ jobs:
       (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
       (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
     runs-on: ubuntu-latest
+    # 아래 --max-turns 100과 함께 한 번의 호출이 쓰는 한도다. 서버 스위트 한 번이 ~90초라 여러 번 돌려도 남는다.
+    timeout-minutes: 45
     permissions:
       contents: read
       pull-requests: read
       issues: read
       id-token: write
       actions: read # Required for Claude to read CI results on PRs
+
+    # Claude가 서버 테스트(`npm test`, `npx vitest run`)를 돌릴 수 있게 ci.yml 서버 잡과 같은 테스트용 Postgres를 띄운다.
+    # 스위트는 Prisma를 모킹하지 않고 실제 DB로 돈다(ci.yml 서버 잡 주석).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: workbridge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    # ci.yml 서버 잡과 같은 값이다. 잡 수준에 두어 Claude가 실행하는 커맨드에도 그대로 전해진다.
+    # DB 이름의 "test"는 지우지 않는다 — `test/helpers/db.ts`는 "test"가 없는 URL에서는 돌지 않는다.
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/workbridge_test
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/workbridge_test
+      TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/workbridge_test
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workbridge-server/package-lock.json
+
+      # `postinstall`이 Prisma 클라이언트도 생성한다.
+      - name: 서버 의존성 설치
+        working-directory: workbridge-server
+        run: npm ci
+
+      - name: 테스트 DB에 마이그레이션 적용
+        working-directory: workbridge-server
+        run: npx prisma migrate deploy
 
       - name: Run Claude Code
         id: claude
@@ -46,5 +88,7 @@ jobs:
           # Optional: Add claude_args to customize behavior and configuration
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
-          # claude_args: '--allowed-tools Bash(gh pr *)'
+          claude_args: |
+            --max-turns 100
+            --allowedTools "Bash(npm test:*),Bash(npx vitest run:*)"
 
