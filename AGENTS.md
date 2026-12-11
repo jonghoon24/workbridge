@@ -93,3 +93,8 @@ Claude Code는 맞는 파일을 읽거나 고칠 때 이 규칙을 자동으로 
 - 프로덕션에는 상주 작업 워커가 없다. GitHub Actions `jobs.yml`이 15분마다 `POST /api/internal/jobs/run`을
   부르므로 작업은 최대 15분 늦게 돈다. 지급(`JOB_PAYOUT_ENABLED`)과 메일(`JOB_EMAIL_ENABLED`) 작업은 플래그로 꺼져 있다
   (`docs/DEPLOYMENT.md` "프로덕션 환경의 한계").
+
+## 코드 리뷰 규칙
+
+- Codex는 코드 리뷰에서 [`.github/REVIEW.md`](.github/REVIEW.md)를 리뷰 기준으로 삼는다.
+- 기준 항목을 위반한 코드는 모두 `P1`로 지적하고, 코멘트에 해당 항목 번호를 붙인다(예: `REVIEW #4`).
