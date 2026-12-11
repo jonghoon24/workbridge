@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import useAuthStore from '@/store/authStore';
@@ -12,10 +12,66 @@ import { BriefcaseIcon } from '@/components/ui/Icons';
 import { formatDate } from '@/lib/format';
 import { toUserMessage } from '@/lib/errorMessages';
 
+// 상태 탭. 라벨은 Badge의 지원 상태 문구와 같다. 서버 필터·페이지네이션은 #50에서 정한다.
+const STATUS_TABS = [
+  { key: 'ALL', label: '전체' },
+  { key: 'PENDING', label: '검토 중', empty: '검토 중인 지원이 없습니다' },
+  { key: 'ACCEPTED', label: '수락됨', empty: '수락된 지원이 없습니다' },
+  { key: 'REJECTED', label: '거절됨', empty: '거절된 지원이 없습니다' },
+];
+
+function StatusTabs({ current, counts, onChange }) {
+  return (
+    <div role="tablist" aria-label="지원 상태" className="mb-6 flex gap-1 overflow-x-auto border-b border-gray-200">
+      {STATUS_TABS.map(({ key, label }) => {
+        const selected = key === current;
+        return (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            id={`application-tab-${key}`}
+            aria-selected={selected}
+            aria-controls="application-tabpanel"
+            onClick={() => onChange(key)}
+            className={`-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+              selected
+                ? 'border-primary-600 text-primary-700'
+                : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+            }`}
+          >
+            {label}
+            {/* 접근 가능한 이름이 '검토 중 2'처럼 띄어 읽히게 한다. flex 안의 공백이라 화면 간격은 gap이 정한다. */}
+            {' '}
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-xs ${
+                selected ? 'bg-primary-50 text-primary-700' : 'bg-gray-100 text-gray-600'
+              }`}
+            >
+              {counts[key]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function MyApplicationsPage() {
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [tab, setTab] = useState('ALL');
+
+  const counts = useMemo(() => {
+    const result = { ALL: applications.length, PENDING: 0, ACCEPTED: 0, REJECTED: 0 };
+    applications.forEach((app) => {
+      if (app.status in result) result[app.status] += 1;
+    });
+    return result;
+  }, [applications]);
+  const visible = tab === 'ALL' ? applications : applications.filter((app) => app.status === tab);
+  const currentTab = STATUS_TABS.find(({ key }) => key === tab);
 
   useEffect(() => {
     useAuthStore.getState().initAuth();
@@ -46,49 +102,58 @@ export default function MyApplicationsPage() {
           )}
         />
       ) : (
-        <div className="space-y-4">
-          {applications.map((app) => (
-            <Card key={app.id} data-testid="application-card" className="p-5">
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Link href={`/projects/${app.project?.id}`} className="font-medium text-gray-900 hover:text-primary-600">
-                      {app.project?.title}
-                    </Link>
-                    <Badge variant={app.status}>{app.status}</Badge>
-                    {app.contract?.status === 'CANCELLED' && <StatusPill tone="gray">계약 철회</StatusPill>}
-                  </div>
-                  <p className="text-sm text-gray-500">
-                    {app.project?.category} · {app.project?.client?.companyName || app.project?.client?.name}
-                  </p>
-                  <p className="text-sm text-gray-600 mt-2 line-clamp-2">{app.coverLetter}</p>
-                  {app.contract?.id && (
-                    <Link href={`/contracts/${app.contract.id}`} className="inline-block mt-3 text-sm text-primary-600 hover:text-primary-700 font-medium">
-                      계약서 보기 →
-                    </Link>
-                  )}
-                  {app.canReapply && (
-                    <p className="mt-3 text-sm text-gray-600">
-                      의뢰인이 다시 모집하고 있습니다.{' '}
-                      <Link href={`/projects/${app.project?.id}`} className="text-primary-600 hover:text-primary-700 font-medium">
-                        다시 지원하기 →
-                      </Link>
-                    </p>
-                  )}
-                </div>
-                <div className="text-right ml-4">
-                  <p className="text-sm font-medium text-gray-900">
-                    {app.expectedRate?.toLocaleString()}원
-                  </p>
-                  <p className="text-xs text-gray-500">{app.expectedDuration}</p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    {formatDate(app.createdAt)}
-                  </p>
-                </div>
+        <>
+          <StatusTabs current={tab} counts={counts} onChange={setTab} />
+          <div id="application-tabpanel" role="tabpanel" aria-labelledby={`application-tab-${tab}`}>
+            {visible.length === 0 ? (
+              <EmptyState icon={BriefcaseIcon} title={currentTab.empty} />
+            ) : (
+              <div className="space-y-4">
+                {visible.map((app) => (
+                  <Card key={app.id} data-testid="application-card" className="p-5">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Link href={`/projects/${app.project?.id}`} className="font-medium text-gray-900 hover:text-primary-600">
+                            {app.project?.title}
+                          </Link>
+                          <Badge variant={app.status}>{app.status}</Badge>
+                          {app.contract?.status === 'CANCELLED' && <StatusPill tone="gray">계약 철회</StatusPill>}
+                        </div>
+                        <p className="text-sm text-gray-500">
+                          {app.project?.category} · {app.project?.client?.companyName || app.project?.client?.name}
+                        </p>
+                        <p className="text-sm text-gray-600 mt-2 line-clamp-2">{app.coverLetter}</p>
+                        {app.contract?.id && (
+                          <Link href={`/contracts/${app.contract.id}`} className="inline-block mt-3 text-sm text-primary-600 hover:text-primary-700 font-medium">
+                            계약서 보기 →
+                          </Link>
+                        )}
+                        {app.canReapply && (
+                          <p className="mt-3 text-sm text-gray-600">
+                            의뢰인이 다시 모집하고 있습니다.{' '}
+                            <Link href={`/projects/${app.project?.id}`} className="text-primary-600 hover:text-primary-700 font-medium">
+                              다시 지원하기 →
+                            </Link>
+                          </p>
+                        )}
+                      </div>
+                      <div className="text-right ml-4">
+                        <p className="text-sm font-medium text-gray-900">
+                          {app.expectedRate?.toLocaleString()}원
+                        </p>
+                        <p className="text-xs text-gray-500">{app.expectedDuration}</p>
+                        <p className="text-xs text-gray-400 mt-1">
+                          {formatDate(app.createdAt)}
+                        </p>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
               </div>
-            </Card>
-          ))}
-        </div>
+            )}
+          </div>
+        </>
       )}
     </div>
   );
