@@ -806,6 +806,7 @@ describe('PATCH /api/projects/:projectId/applications/:appId', () => {
       const res = await authed(s.client).patch(url(s.project.id, s.chosen.id)).send({ status: 'ACCEPTED' });
 
       expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('PROJECT_NOT_RECRUITING');
       expect(await prisma.contract.count()).toBe(0);
       expect((await prisma.project.findUniqueOrThrow({ where: { id: s.project.id } })).status).toBe('CLOSED');
     });
