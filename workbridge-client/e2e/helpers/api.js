@@ -106,6 +106,13 @@ async function acceptApplication(clientApi, projectId, applicationId) {
   return result.contract;
 }
 
+/** The client rejects the application (PENDING -> REJECTED). */
+function rejectApplication(clientApi, projectId, applicationId) {
+  return clientApi.patch(`/api/projects/${projectId}/applications/${applicationId}`, {
+    status: 'REJECTED',
+  });
+}
+
 /** project -> application -> PENDING contract. */
 async function buildPendingContract(clientApi, freelancerApi, projectOverrides = {}) {
   const project = await createProject(clientApi, projectOverrides);
@@ -130,6 +137,7 @@ module.exports = {
   createProject,
   applyToProject,
   acceptApplication,
+  rejectApplication,
   buildPendingContract,
   buildActiveContract,
 };
