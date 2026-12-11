@@ -189,6 +189,11 @@ export async function decideApplication(
   { status }: ApplicationDecisionInput,
   now: Date,
 ) {
+  // Accepting runs the sweep first, as applying does: a project past its deadline is closed (and
+  // its pending applications rejected) before the accept reads it, so the result does not depend
+  // on whether someone happened to list projects first.
+  if (status === 'ACCEPTED') await closeExpiredOpenProjects(now);
+
   const project = await prisma.project.findFirst({
     where: { id: projectId, deletedAt: null },
   });
@@ -227,10 +232,20 @@ export async function decideApplication(
         // it, two accepts each locked their own application and then waited on the other's to
         // reject it — a deadlock (40P01, a 500). The loser now waits, then hits the unique
         // contract below (409). A project deleted while this waited is gone (404).
-        const locked = await tx.$queryRaw<{ id: string }[]>`
-          SELECT "id" FROM "Project" WHERE "id" = ${projectId} AND "deletedAt" IS NULL FOR UPDATE`;
-        if (locked.length === 0) {
+        const [locked] = await tx.$queryRaw<{ status: string; deadline: Date }[]>`
+          SELECT "status", "deadline" FROM "Project" WHERE "id" = ${projectId} AND "deletedAt" IS NULL FOR UPDATE`;
+        if (!locked) {
           throw new AppError('PROJECT_NOT_FOUND', 'Project not found');
+        }
+        // Only a recruiting project (OPEN, before its deadline) can accept. The status is read
+        // under the lock, so a cancel or close that committed meanwhile is seen; the deadline
+        // check covers one that passed after the sweep above.
+        if (locked.status !== 'OPEN' || locked.deadline < now) {
+          // Losing to a concurrent accept closed the project: that stays the contract conflict.
+          if (await tx.contract.findFirst({ where: { projectId, status: { not: 'CANCELLED' } }, select: { id: true } })) {
+            throw new AppError('CONTRACT_ALREADY_EXISTS', 'A contract already exists for this project');
+          }
+          throw new AppError('PROJECT_NOT_RECRUITING', 'Project is not recruiting');
         }
 
         // Accept only while still pending and the applicant still active, under the application's

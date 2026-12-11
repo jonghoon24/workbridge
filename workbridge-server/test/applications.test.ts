@@ -787,6 +787,29 @@ describe('PATCH /api/projects/:projectId/applications/:appId', () => {
   });
 
   describe('ACCEPTED', () => {
+    it('409s accepting an application on a cancelled project and makes no contract', async () => {
+      const s = await scenario();
+      await prisma.project.update({ where: { id: s.project.id }, data: { status: 'CANCELLED' } });
+
+      const res = await authed(s.client).patch(url(s.project.id, s.chosen.id)).send({ status: 'ACCEPTED' });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({ error: { code: 'PROJECT_NOT_RECRUITING', message: 'Project is not recruiting' } });
+      expect(await prisma.contract.count()).toBe(0);
+      expect((await prisma.project.findUniqueOrThrow({ where: { id: s.project.id } })).status).toBe('CANCELLED');
+    });
+
+    it('409s accepting on a project whose deadline passed before any sweep ran, and makes no contract', async () => {
+      const s = await scenario();
+      await prisma.project.update({ where: { id: s.project.id }, data: { deadline: daysFromNow(-1) } });
+
+      const res = await authed(s.client).patch(url(s.project.id, s.chosen.id)).send({ status: 'ACCEPTED' });
+
+      expect(res.status).toBe(409);
+      expect(await prisma.contract.count()).toBe(0);
+      expect((await prisma.project.findUniqueOrThrow({ where: { id: s.project.id } })).status).toBe('CLOSED');
+    });
+
     it('answers 404 for a soft-deleted freelancer\'s pending application and makes no contract', async () => {
       const s = await scenario();
       await prisma.user.update({ where: { id: s.winner.id }, data: { deletedAt: new Date() } });

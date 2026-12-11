@@ -380,7 +380,7 @@ export async function changeProjectStatus(projectId: string, clientId: string, i
 
     // Read the pending applicants before they are rejected: only they hear that recruitment
     // closed. Applicants already decided (or rejected in an earlier round) were told already.
-    const pending = status === 'CLOSED'
+    const pending = status === 'CLOSED' || status === 'CANCELLED'
       ? await tx.application.findMany({
         where: { projectId: project.id, status: 'PENDING' },
         select: { freelancer: { select: { id: true, deletedAt: true } } },
@@ -391,6 +391,21 @@ export async function changeProjectStatus(projectId: string, clientId: string, i
       where: { id: projectId },
       data: { status },
     });
+
+    if (status === 'CANCELLED') {
+      // Cancelling ends recruitment like a manual close: pending applications are rejected and
+      // each applicant is told.
+      await tx.application.updateMany({
+        where: { projectId, status: 'PENDING' },
+        data: { status: 'REJECTED' },
+      });
+      await notifyRecipients(tx, pending.map((application) => application.freelancer), {
+        type: 'PROJECT_STATUS_CHANGED',
+        title: '프로젝트가 취소되었습니다',
+        message: `'${project.title}' 프로젝트가 취소되었습니다.`,
+        href: '/my/applications',
+      }, now);
+    }
 
     if (status === 'CLOSED') {
       await rejectPendingApplicationsForClosedProjects({ projectId }, tx);

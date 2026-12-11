@@ -1049,6 +1049,21 @@ describe('PATCH /api/projects/:id', () => {
       expect(res.body.status).toBe('UPCOMING');
     });
 
+    it('rejects pending applications and notifies each applicant when the client cancels', async () => {
+      const { client, project } = await ownedProject({ status: 'OPEN' });
+      const freelancer = await makeFreelancer();
+      const application = await makeApplication(project.id, freelancer.id);
+
+      const res = await authed(client)
+        .patch(`/api/projects/${project.id}/status`)
+        .send({ status: 'CANCELLED' });
+
+      expect(res.status).toBe(200);
+      expect((await prisma.application.findUniqueOrThrow({ where: { id: application.id } })).status).toBe('REJECTED');
+      const notified = await prisma.notification.findMany({ where: { type: 'PROJECT_STATUS_CHANGED' } });
+      expect(notified.map((n) => n.userId)).toEqual([freelancer.id]);
+    });
+
     it('does not recompute the status of a project that is neither UPCOMING nor OPEN', async () => {
       const { client, project } = await ownedProject({
         status: 'CANCELLED',
@@ -1619,22 +1634,6 @@ describe('PATCH /api/projects/:id/status', () => {
         .send({ status: 'CLOSED' });
 
       expect(res.status).toBe(200);
-      expect(await prisma.notification.count()).toBe(0);
-    });
-
-    it('leaves applications and notifications alone for a non-CLOSED transition', async () => {
-      const { client, project } = await ownedProject({ status: 'OPEN' });
-      const freelancer = await makeFreelancer();
-      const application = await makeApplication(project.id, freelancer.id);
-
-      const res = await authed(client)
-        .patch(`/api/projects/${project.id}/status`)
-        .send({ status: 'CANCELLED' });
-
-      expect(res.status).toBe(200);
-      expect(
-        (await prisma.application.findUniqueOrThrow({ where: { id: application.id } })).status,
-      ).toBe('PENDING');
       expect(await prisma.notification.count()).toBe(0);
     });
 
