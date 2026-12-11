@@ -33,9 +33,9 @@ npm run build   # 클라이언트의 정합성 검사 — 단위 테스트가 �
 E2E는 리포지토리 루트에서 `bash scripts/e2e.sh`(Playwright, `workbridge-client/e2e/`).
 앱 전체를 띄우고 확인할 때는 `run-workbridge` 스킬을 쓴다.
 
-Codex에서는 에이전트가 localhost Postgres나 네트워크가 필요한 커맨드(테스트, `test-db.sh`, `prisma migrate dev`, E2E,
-`git fetch`·`push`, `gh`)를 돌리지 못한다. 실패하면 다른 방법으로 돌아가지 말고 사용자에게 TUI에서 `!`를 붙여 돌려
-달라고 한다(`docs/HARNESS.md` 3절).
+Codex에서는 에이전트가 `.env`를 읽지 못하고 `.git`에 쓰지 못한다. `git fetch`·`commit`·`push`는 권한 상승을 승인받아
+돌린다. `.env`가 필요한 커맨드(개발 서버, `prisma migrate dev`, 시드)와 브라우저를 띄우는 커맨드(E2E, 스크린샷)는
+샌드박스에서 돌지 않으므로 다른 방법으로 돌아가지 말고 사용자에게 TUI에서 `!`를 붙여 돌려 달라고 한다(`docs/HARNESS.md` 3절).
 
 ## 어디를 읽을지
 

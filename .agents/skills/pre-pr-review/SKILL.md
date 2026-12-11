@@ -8,8 +8,8 @@ allowed-tools: Bash(git fetch:*), Bash(git status:*), Bash(git diff:*), Bash(git
 
 리포지토리 루트에서, 기능 브랜치에서 돌린다. 5단계가 커밋하는데 `main`은 PR로만 바뀌므로 `main`에서는 돌리지 않는다.
 
-Codex에서는 샌드박스가 `.git` 쓰기와 네트워크를 막는다. `git commit`은 권한 상승을 승인받아 돌린다. `git fetch`,
-`git push`, `gh`는 승인해도 네트워크가 열리지 않으므로 사용자에게 TUI에서 `!`를 붙여 돌려 달라고 한다(`docs/HARNESS.md` 3절).
+Codex에서는 샌드박스가 `.git` 쓰기를 막는다. `git fetch`, `git commit`, `git push`는 권한 상승을 승인받아 돌린다.
+`gh pr view` 같은 읽기는 그대로 돌고, `gh pr create`는 규칙이 승인을 묻는다(`docs/HARNESS.md` 3절).
 
 ## 1. 범위
 

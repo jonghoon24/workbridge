@@ -1,8 +1,8 @@
-# Codex 커맨드 규칙. .claude/settings.json의 deny와 ask를 prefix_rule로 옮긴 것이다.
-# prefix_rule은 argv의 앞부분만 비교한다. 문자열 포함 패턴(SQL 문, 호스트명, 아무 위치의 플래그)은 옮기지 못하고,
-# 그 몫은 샌드박스(네트워크·localhost 차단)가 맡는다. allow 규칙은 두지 않는다: .codex/config.toml의 권한 프로필이
-# .env 읽기를 막는 동안에는 allow 규칙에 맞는 커맨드도 .env 차단과 네트워크 차단을 그대로 받고, 승인해도 네트워크는
-# 열리지 않는다.
+# Codex 커맨드 규칙. .claude/settings.json의 deny와 ask를 prefix_rule로 옮기고, Claude Code가 allow 밖이라 실행 때마다
+# 묻는 원격 쓰기 커맨드(push, PR·이슈 쓰기)를 prompt로 더한 것이다. 권한 프로필이 네트워크를 열어 두므로 샌드박스 안
+# 커맨드는 묻지 않고 원격에 닿는다. 원격에 쓰는 커맨드는 여기서 승인을 받는다.
+# prefix_rule은 argv의 앞부분만 비교한다. 문자열 포함 패턴(SQL 문, 호스트명, 아무 위치의 플래그)은 옮기지 못해서
+# SQL과 원격 DB 접속은 psql 전체를 묻는다. allow 규칙은 두지 않는다: 읽기와 검사 커맨드는 샌드박스 안에서 묻지 않고 돈다.
 # 묶음별 이유와 차이는 docs/HARNESS.md "권한 규칙의 이유".
 
 # --- forbidden: 어떤 상황에서도 필요 없는 것 ---
@@ -72,6 +72,46 @@ prefix_rule(
     decision = "prompt",
     justification = "Manual workflows change remote databases or storage.",
     match = ["gh workflow run seed.yml"],
+)
+prefix_rule(
+    pattern = ["git", "push"],
+    decision = "prompt",
+    justification = "Pushes to GitHub. Every push also creates a Vercel preview deployment.",
+    match = ["git push origin feature", "git push -u origin HEAD"],
+)
+prefix_rule(
+    pattern = ["gh", "pr", ["create", "merge", "comment", "close", "edit", "review", "ready", "reopen"]],
+    decision = "prompt",
+    justification = "Creates, changes or comments on a pull request visible to the team.",
+    match = ["gh pr create --fill", "gh pr merge 12 --squash", "gh pr comment 12 --body hi"],
+    not_match = ["gh pr view 12", "gh pr checks 12"],
+)
+prefix_rule(
+    pattern = ["gh", "issue", ["create", "comment", "close", "edit", "reopen", "delete"]],
+    decision = "prompt",
+    justification = "Creates, changes or comments on an issue visible to the team.",
+    match = ["gh issue comment 32 --body hi"],
+    not_match = ["gh issue view 32", "gh issue list"],
+)
+prefix_rule(
+    pattern = ["gh", "run", ["rerun", "cancel"]],
+    decision = "prompt",
+    justification = "Reruns or cancels a GitHub Actions run.",
+    not_match = ["gh run view 1", "gh run list"],
+)
+# gh api는 메서드가 -X 플래그라 읽기와 쓰기를 가르지 못해 전체를 묻는다.
+prefix_rule(
+    pattern = ["gh", ["api", "release", "repo", "secret", "variable", "label"]],
+    decision = "prompt",
+    justification = "Can change repository settings, secrets, releases or any GitHub resource.",
+    match = ["gh api repos/o/r/pulls/1/comments -f body=hi", "gh secret set X"],
+)
+# 로컬 DB를 지우는 SQL과 원격(Supabase) DB 접속을 인자로 가르지 못해 psql 전체를 묻는다.
+prefix_rule(
+    pattern = ["psql"],
+    decision = "prompt",
+    justification = "Runs SQL against a local or remote database. Check the target and the statement.",
+    match = ["psql -d workbridge_test -c 'TRUNCATE users'"],
 )
 # --prod 같은 플래그는 위치가 정해져 있지 않아 vercel 커맨드 전체를 묻는다.
 prefix_rule(

@@ -8,7 +8,7 @@
 ## 어디에 넣나
 
 **로컬.** 서버는 `workbridge-server/.env`, 클라이언트는 `workbridge-client/.env.local`에 넣는다. 각 패키지의
-`.env.example`을 복사해 시작한다. 서버 테스트(`vitest.config.ts`)와 E2E(`scripts/e2e.sh`)는 DB 주소 같은 주요 값을
+`.env.example`을 복사해 시작한다. 다른 이름이나 위치에 env 파일을 두면 `.codex/config.toml`의 차단 목록에도 추가한다. 서버 테스트(`vitest.config.ts`)와 E2E(`scripts/e2e.sh`)는 DB 주소 같은 주요 값을
 직접 정해 덮어쓴다. 서버는 시작할 때 `dotenv`로 `workbridge-server/.env`를 읽으므로, 테스트와 E2E가 덮어쓰지 않은 값은
 그 파일의 값이 그대로 쓰인다.
 

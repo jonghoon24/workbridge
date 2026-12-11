@@ -66,13 +66,17 @@
   꺼져 `.env`가 읽힌다. `sandbox_mode`는 두지 않는다.
 - TUI의 `/permissions`에서 모드를 골라도 권한 프로필이 꺼진다. Approve for me를 쓰려면 개인 `~/.codex/config.toml`에
   `approvals_reviewer = "auto_review"`를 적는다.
-- 권한 프로필이 `.env` 읽기를 막는 동안에는 에이전트 커맨드의 네트워크가 열리지 않는다. allow 규칙에 맞는 커맨드도
-  `.env` 차단과 네트워크 차단을 그대로 받고, 권한 상승을 승인한 커맨드는 `.git`에 쓸 수 있지만 네트워크는 막혀 있다. 그래서
-  에이전트는 typecheck와 lint는 돌리지만 localhost Postgres나 네트워크가 필요한 커맨드(서버 테스트, `test-db.sh`,
-  `prisma migrate dev`, E2E, `git fetch`·`push`, `gh`)는 승인해도 돌리지 못한다. 이런 커맨드는 개발자가 TUI에서
-  `!`를 앞에 붙여 직접 돌리거나(네트워크 제한 없이 돌고 결과가 대화에 남는다) 터미널에서 돌린다.
-  `npm run openapi`도 샌드박스 안에서는 실패하지만 PostToolUse 훅이 샌드박스 밖에서 다시 만든다.
-  Codex CLI 0.170에서 확인한 동작이다. 버전을 올려 달라지면 이 항목과 4절 표의 allow 행을 고친다.
+- 권한 프로필은 네트워크와 localhost를 열고 `.codex/config.toml`에 적은 env 파일 읽기를 막는다. 서버 테스트,
+  `test-db.sh`, `npm run openapi`, `gh`는 샌드박스 안에서 돈다. Prisma가 `.env`를 열다 찍는 `EPERM`은 무시해도 된다.
+  원격에 쓰는 커맨드와 `psql`은 규칙이 승인을 묻는다(4절).
+- env 파일은 글롭이 아니라 경로로 하나씩 적고, env 파일을 새로 두면 목록에 추가한다. `**/.env` 같은 글롭은
+  워크스페이스 안의 모든 폴더 삭제와 이름 바꾸기를 막는다.
+- `.git`은 샌드박스 안에서 읽기 전용이다. `git fetch`, `add`, `commit`, `push`는 권한 상승을 승인받아 돌린다.
+- env 파일을 막는 동안에는 승인한 커맨드도 샌드박스 안에서 돈다. 그래서 `.env`가 필요한 커맨드(개발 서버,
+  `prisma migrate dev`, `npm run db:seed`)와 브라우저를 띄우는 커맨드(E2E, 스크린샷, `npx playwright cli`)는 에이전트가
+  돌리지 못한다. 브라우저는 macOS 샌드박스 안에서 뜨지 않는다. 이런 커맨드는 개발자가 TUI에서 `!`를 앞에 붙여
+  돌리거나(샌드박스 밖에서 돌고 결과가 대화에 남는다) 터미널에서 돌린다.
+- Codex CLI 0.172(macOS)에서 확인한 동작이다. 버전을 올려 달라지면 이 항목들과 4절 표의 Codex 열을 고친다.
 
 ## 4. 권한 규칙의 이유
 
@@ -83,23 +87,26 @@
 
 | 묶음 | 이유 | Codex에서 |
 |---|---|---|
-| deny: `.env` 계열 Read | 서버 `.env`에 JWT 비밀키, 외부 서비스 키, DB 접속 문자열이 있다. Read deny는 같은 파일의 Edit/Write와 Bash의 `grep … .env`도 막으므로 `.env`는 사람이 만든다. `.env.example`은 걸리지 않는다. | 권한 프로필의 같은 글롭이 에이전트가 돌리는 모든 프로세스와 파일 편집을 막는다. `cat`이든 `dotenv`든 읽지 못하고, 그 대신 에이전트 커맨드의 네트워크도 열리지 않는다(3절). |
+| deny: `.env` 계열 Read | 서버 `.env`에 JWT 비밀키, 외부 서비스 키, DB 접속 문자열이 있다. Read deny는 같은 파일의 Edit/Write와 Bash의 `grep … .env`도 막으므로 `.env`는 사람이 만든다. `.env.example`은 걸리지 않는다. | 권한 프로필이 `.codex/config.toml`에 경로로 적은 env 파일을 에이전트가 돌리는 모든 프로세스와 파일 편집에서 막는다. `cat`이든 `dotenv`든 읽지 못한다. 글롭으로 적지 않는 이유는 3절. |
 | deny: `migrate reset`, `--force-reset`, `--accept-data-loss` | 스키마와 데이터를 통째로 지운다. 스키마는 새 마이그레이션으로만 바꾼다. | `forbidden`. `prisma migrate reset`과 `npx` 형태, `db push` 바로 뒤에 온 두 플래그만 잡는다. |
-| deny: 강제 push | 공유 브랜치의 히스토리를 덮어쓴다. `main`은 5절의 ruleset도 막고, 이 규칙은 기능 브랜치까지 막는다. | `forbidden`. `git push`나 `git push origin` 바로 뒤의 `-f`·`--force`·`--force-with-lease`만 잡는다. push는 네트워크가 막혀 에이전트가 돌리지 못한다(3절). |
+| deny: 강제 push | 공유 브랜치의 히스토리를 덮어쓴다. `main`은 5절의 ruleset도 막고, 이 규칙은 기능 브랜치까지 막는다. | `forbidden`. `git push`나 `git push origin` 바로 뒤의 `-f`·`--force`·`--force-with-lease`만 잡는다. 다른 위치의 강제 플래그는 `git push` 전체에 건 `prompt`가 묻는다. |
 | deny: `vercel pull`, `vercel env pull` | 프로덕션 비밀값을 로컬 파일로 내려받는다. 그 파일은 `.env` deny 밖에 놓일 수 있다. | `forbidden`. `vercel`과 `npx vercel` 형태. |
-| ask: `dropdb`, `DROP TABLE`·`DATABASE`·`SCHEMA`, `TRUNCATE` | 병렬 작업이 만든 로컬 DB를 정리할 때는 필요하지만, 잘못 겨누면 데이터를 잃는다. 테스트 DB는 테스트 코드의 `resetDb()`가 비운다. | `dropdb`만 `prompt`. SQL 문은 인자 안에 있어 규칙으로 못 잡는다. 샌드박스가 localhost를 막아 `psql`과 `dropdb`가 로컬 DB에 닿지 못한다. |
-| ask: `supabase.co`, `supabase.com` | Preview와 Production의 DB와 저장소가 Supabase에 있다. 원격 마이그레이션과 데이터 작업은 워크플로로 하고, 커맨드로 직접 접속할지는 사람이 그때마다 정한다. | 규칙 없음. 샌드박스가 네트워크를 막아 원격 접속이 되지 않는다. |
+| ask: `dropdb`, `DROP TABLE`·`DATABASE`·`SCHEMA`, `TRUNCATE` | 병렬 작업이 만든 로컬 DB를 정리할 때는 필요하지만, 잘못 겨누면 데이터를 잃는다. 테스트 DB는 테스트 코드의 `resetDb()`가 비운다. | `dropdb`와 `psql` 전체를 `prompt`. SQL 문은 인자 안에 있어 규칙으로 못 가른다. 테스트는 `psql`을 거치지 않고 Prisma로 DB를 비우므로 묻지 않고 돈다. |
+| ask: `supabase.co`, `supabase.com` | Preview와 Production의 DB와 저장소가 Supabase에 있다. 원격 마이그레이션과 데이터 작업은 워크플로로 하고, 커맨드로 직접 접속할지는 사람이 그때마다 정한다. | `psql`은 위의 `prompt`가 묻는다. 호스트명은 규칙으로 못 잡아서 `curl` 같은 다른 커맨드로 Supabase에 닿는 것은 묻지 않는다. 키는 `.env`에만 있어서 에이전트가 인증된 요청을 보내지 못한다. |
 | ask: `gh workflow run` | 수동으로 실행하는 워크플로는 모두 원격 DB나 저장소를 바꾼다. `seed.yml`은 모든 테이블을 비운다. 워크플로의 `confirm` 입력은 에이전트도 넣을 수 있어서 승인을 따로 받는다. | `prompt`. |
 | ask: `vercel … --prod`, `vercel promote`, `vercel rollback`, `vercel env …` | 프로덕션 배포는 보통 `main` 머지와 Vercel Git 연동으로 한다. 손으로 프로덕션에 배포·승격·롤백하거나 환경변수를 바꿀 때만 승인한다. | `vercel`과 `npx vercel` 전체를 `prompt`. 플래그 위치가 정해져 있지 않아서다. |
-| allow: 검사 커맨드, `npm run openapi`, 읽기 전용 git·gh | 고치고 검사하는 루프가 매번 승인을 묻지 않게 한다. `npm run openapi`는 DB·환경변수·네트워크 없이 `openapi.json` 한 파일만 다시 쓴다. | 규칙 없음. typecheck, lint, 읽는 git은 샌드박스 안에서 묻지 않고 돈다. 테스트, E2E, `gh`는 allow 규칙으로도 샌드박스를 벗어나지 못해서(3절) 규칙을 두지 않는다. |
+| allow: 검사 커맨드, `npm run openapi`, 읽기 전용 git·gh | 고치고 검사하는 루프가 매번 승인을 묻지 않게 한다. `npm run openapi`는 DB·환경변수·네트워크 없이 `openapi.json` 한 파일만 다시 쓴다. | 규칙 없음. 검사, 서버 테스트, 읽는 git·gh는 샌드박스 안에서 묻지 않고 돈다. E2E는 샌드박스 안에서 브라우저가 뜨지 않고 allow 규칙으로도 샌드박스를 벗어나지 못해서(3절) 규칙을 두지 않는다. |
 
 - 쓰는 git(commit, push 등), `gh pr create`, `prisma migrate dev`는 allow에 일부러 넣지 않았다. 실행할 때 사람이 승인한다.
-  Codex에서는 `git commit`이 `.git` 쓰기 승인을 거치고, 네트워크나 localhost가 필요한 나머지는 개발자가 돌린다(3절).
+  Codex는 샌드박스 안 커맨드를 묻지 않고 돌리므로 같은 효과를 규칙으로 낸다. `git push`, PR·이슈를 만들거나 바꾸거나
+  코멘트하는 `gh pr`·`gh issue` 하위 커맨드, `gh run rerun`·`cancel`, `gh api`·`release`·`repo`·`secret`·`variable`·`label`
+  전체가 `prompt`다. `gh api`는 메서드가 `-X` 플래그라 읽기와 쓰기를 가르지 못한다. `git commit`은 `.git` 쓰기 승인을
+  거치고, `prisma migrate dev`는 `.env`가 필요해 개발자가 돌린다(3절).
 - 두 도구의 커맨드 규칙은 커맨드 텍스트만 본다. `bash -c '…'`처럼 셸을 한 번 더 감싸 부르면 Claude Code의 Bash 규칙도,
   Codex의 `forbidden`도 걸리지 않는다. 보안 경계가 아니라 흔한 실수를 막는 장치다.
 - Claude Code의 deny와 ask의 Bash 패턴은 앞뒤가 `*`인 문자열 포함 패턴이다. 그래서 `grep -rn TRUNCATE` 같은 검색도 걸린다. 검색은 Grep 툴로 한다.
-- Codex의 규칙은 문자열 포함이 아니라 argv 앞부분을 비교한다. 위 표에서 "만 잡는다"고 적은 나머지 형태는 샌드박스의
-  네트워크·localhost 차단에 맡긴다. Codex 훅은 `ask`를 표현하지 못해서 문자열 패턴을 흉내 내는 Bash 훅은 두지 않는다.
+- Codex의 규칙은 문자열 포함이 아니라 argv 앞부분을 비교한다. 위 표에서 "만 잡는다"고 적은 나머지 형태는 Codex에서
+  막히지 않는다. Codex 훅은 `ask`를 표현하지 못해서 문자열 패턴을 흉내 내는 Bash 훅은 두지 않는다.
 - 한 커맨드가 ask와 deny에 함께 걸리면 deny가 이긴다(Codex도 `forbidden` > `prompt`). 예를 들어 `vercel env pull`은 ask의 `*vercel env *`에도 맞지만 거부된다.
 - Claude Code의 allow는 워크스페이스를 신뢰한 뒤에만 적용되고 deny와 ask는 항상 적용된다. Codex는 `forbidden`까지
   포함한 프로젝트 규칙 전체가 신뢰한 뒤에만 적용된다.
